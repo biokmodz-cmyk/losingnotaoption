@@ -59,14 +59,37 @@ function computeSignal() { // runs every 10s
   const z = (price - open) / (sd * Math.sqrt(Math.max(left / 60, 0.1)));
   const rec = S.trades.filter((x) => x.time > t - 60), bv = rec.filter((x) => x.takerBuy).reduce((s, x) => s + x.size, 0), sv = rec.reduce((s, x) => s + x.size, 0) - bv;
   const flow = bv + sv > 0 ? (bv - sv) / (bv + sv) : 0;
-  let imb = 0, bidV = 0, askV = 0;
-  if (S.book) { const lim = price * 0.005; bidV = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + +b[1], 0); askV = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + +a[1], 0); imb = bidV + askV ? (bidV - askV) / (bidV + askV) : 0; }
+  let imb = 0, bidV = 0, askV = 0, bidU = 0, askU = 0;
+  if (S.book) { const lim = price * 0.005; bidV = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + +b[1], 0); askV = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + +a[1], 0); imb = bidV + askV ? (bidV - askV) / (bidV + askV) : 0; bidU = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + b[0] * b[1], 0); askU = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + a[0] * a[1], 0); }
   const old = S.trades.find((x) => x.time > t - 60), mom = old ? Math.max(-1, Math.min(1, (price - old.price) / (sd || 1))) : 0;
   const pUp = cdf(z + 0.5 * flow + 0.3 * imb + 0.2 * mom), conf = Math.round(Math.abs(pUp - 0.5) * 200);
   let side = pUp > 0.6 ? 'LONG' : pUp < 0.4 ? 'SHORT' : 'WAIT'; if (left < 45) side = 'WAIT';
   const mkt = S.kalshi ? (S.kalshi.yesBid + S.kalshi.yesAsk) / 2 : null;
-  S.signal = { side, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, mom, mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
-  if (side !== 'WAIT' && side !== S.lastSide) S.marks.push({ time: Math.floor(t), side, price, conf }); S.lastSide = side; S.marks = S.marks.slice(-150);
+  // Suggested-position logic: BUY to enter, HOLD while it works, SELL to take profit / on reversal / near the end
+  const kb = S.kalshi, c100 = (x) => Math.round(x * 100), nm = (d) => (d === 'LONG' ? 'UP' : 'DOWN');
+  const bu = rec.filter((x) => x.takerBuy).reduce((a, x) => a + x.size * x.price, 0), su = rec.filter((x) => !x.takerBuy).reduce((a, x) => a + x.size * x.price, 0);
+  const mark = (kind, d) => S.marks.push({ time: Math.floor(t), kind, dir: d, price, conf });
+  if (S.pos && S.pos.start !== start) S.pos = null;
+  let action = 'WAIT', dir = null, note = '';
+  if (S.pos) {
+    const isL = S.pos.side === 'LONG', val = kb ? (isL ? kb.yesBid : kb.noBid) : null, pHeld = isL ? pUp : 1 - pUp;
+    let why = null;
+    if (left < 45) why = 'Window is about to close';
+    else if (val != null && S.pos.entry != null && val - S.pos.entry >= 0.08) why = 'Take profit, contract is up ' + c100(val - S.pos.entry) + '¢';
+    else if (pHeld < 0.45) why = 'Model now favors the other side';
+    if (why) { S.sellAt = { t, dir: S.pos.side, note: why }; mark('SELL', S.pos.side); S.pos = null; }
+    else { action = t - S.pos.t < 30 ? 'BUY' : 'HOLD'; dir = S.pos.side;
+      note = S.pos.entry != null && val != null ? 'Entry ' + c100(S.pos.entry) + '¢, now ' + c100(val) + '¢ (' + (val >= S.pos.entry ? '+' : '') + c100(val - S.pos.entry) + '¢)' : 'Model sees ' + nm(dir); }
+  }
+  if (!S.pos && action === 'WAIT') {
+    if (S.sellAt && t - S.sellAt.t < 30) { action = 'SELL'; dir = S.sellAt.dir; note = 'Close your ' + nm(dir) + ' position. ' + S.sellAt.note; }
+    else if (side !== 'WAIT') { S.pos = { side, start, t, entry: kb ? (side === 'LONG' ? kb.yesAsk : kb.noAsk) : null }; action = 'BUY'; dir = side; mark('BUY', side);
+      note = 'Model sees ' + nm(side) + (S.pos.entry != null ? '. Entry about ' + c100(S.pos.entry) + '¢' : ''); }
+  }
+  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : 'No clear edge right now';
+  S.marks = S.marks.slice(-150);
+  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  
   const w = S.log.find((x) => x.start === start); if (!w && side !== 'WAIT') S.log.push({ start, side, conf, open, entry: price });
   for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
   S.log = S.log.slice(-50);

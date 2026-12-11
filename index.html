@@ -2,29 +2,34 @@
 <title>losingnotaoption</title>
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#0b0e14;--card:#131722;--line:#232838;--tx:#d6dae5;--mut:#7c859b;--up:#26a69a;--dn:#ef5350}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
-header{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line)}
-h1{font-size:18px;margin:0}h1 span{color:var(--up)}.mut{color:var(--mut)}
-main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px}
-@media(max-width:900px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
-.tabs button{background:none;border:1px solid var(--line);color:var(--mut);padding:5px 12px;border-radius:5px;cursor:pointer;margin-right:4px}
+:root{--bg:#0a0d12;--card:#10141b;--line:#1e2430;--tx:#c9d1de;--mut:#6b7689;--up:#2ebd85;--dn:#f6465d;--amb:#e0a526;--acc:#5b8def}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:13px;margin:0;font-weight:600;letter-spacing:.16em;text-transform:uppercase}h1 span{color:var(--mut);font-weight:400}
+#px{font:600 15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+main{display:grid;grid-template-columns:1fr 350px;gap:10px;padding:10px 12px}@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:14px;margin-bottom:10px}
+.mut{color:var(--mut)}.card>.mut:first-child,.card>b:first-child{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin-bottom:8px;display:block}
+.sub{color:var(--mut);font-size:11.5px;margin:8px 0 4px}
+.tabs button{background:none;border:1px solid var(--line);color:var(--mut);padding:4px 12px;border-radius:3px;cursor:pointer;margin-right:4px;font-size:12px}
 .tabs button.on{color:var(--tx);background:var(--line)}
-#chart{height:460px}.big{font-size:34px;font-weight:700}.row{display:flex;justify-content:space-between;margin:6px 0}
-.bar{height:10px;border-radius:5px;background:var(--dn);overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}
-.act{font-size:30px;font-weight:800;text-align:center;padding:14px;border-radius:8px;background:#232838;color:var(--mut)}.act.buy{background:var(--up);color:#06231f}.act.sell{background:var(--dn);color:#2b0807}.up{color:var(--up)}.dn{color:var(--dn)}.err{color:#f5a623;font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;text-align:left}
+#chart{height:480px}.big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.row{display:flex;justify-content:space-between;margin:5px 0;font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:2px;background:var(--dn);overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}
+.act{font-size:22px;font-weight:700;letter-spacing:.06em;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;background:#0c1016;color:var(--mut)}
+.act.bu{color:var(--up);border-left-color:var(--up)}.act.bd{color:var(--dn);border-left-color:var(--dn)}.act.sl{color:var(--amb);border-left-color:var(--amb)}.act.hd{color:var(--acc);border-left-color:var(--acc)}
+.up{color:var(--up)}.dn{color:var(--dn)}.err{color:var(--amb);font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}td,th{padding:4px;text-align:left;border-bottom:1px solid var(--line)}
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
 <main><div>
  <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button></div><div id="chart"></div>
-  <div class="mut" style="margin-top:6px">Arrows = LONG (green, below candle) and SHORT (red, above) calls, placed when the signal flips. Dashed red = supply zones (resistance), dashed green = demand zones (support), from swing highs/lows on the timeframe you're viewing (15s zones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. 15s candles are built live from real trades and fill in after the server starts.</div></div>
+  <div class="mut" style="margin-top:6px">Green arrow = BUY UP, red arrow = BUY DOWN, amber dot = SELL (take profit or exit). Dashed red = supply zones (resistance), dashed green = demand zones (support), from swing highs/lows on the timeframe you're viewing (15s zones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. 15s candles are built live from real trades and fill in after the server starts.</div></div>
  <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
 </div><div>
  <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
   <div class="row"><span class="mut">Kalshi target</span><span id="open">-</span></div><div class="row"><span class="mut">Vs target</span><span id="vs">-</span></div></div>
- <div class="card"><div class="mut">ACTION (updates every 10s)</div><div id="side" class="act">WAIT</div><div class="mut" id="sub" style="margin:4px 0 8px">LONG = buy in, SHORT = sell</div>
+ <div class="card"><div class="mut">ACTION · REFRESHES EVERY 10S</div><div id="side" class="act">WAIT</div><div class="sub" id="sub">Waiting for data</div>
   <div class="row"><span class="mut">Confidence</span><span id="conf">-</span></div><div class="bar"><i id="confbar" style="width:0"></i></div>
   <div class="row"><span class="mut">Model P(up)</span><span id="pup">-</span></div><div class="row"><span class="mut">Market P(up) Kalshi</span><span id="mk">-</span></div><div class="row"><span class="mut">Model edge</span><span id="edge">-</span></div>
   <div class="mut" id="why" style="margin-top:6px;font-size:12px"></div></div>
@@ -36,9 +41,11 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;t
   <div class="row"><b class="up" id="w">0 W</b><b class="dn" id="l">0 L</b><span class="mut" id="n">0 calls</span></div><div class="bar"><i id="pb" style="width:0"></i></div>
   <div class="row"><span class="mut" id="today"></span><button id="rs" style="background:none;border:1px solid var(--line);color:var(--mut);border-radius:5px;cursor:pointer">Reset</button></div>
   <div class="mut" style="font-size:11px">A WIN means the first LONG/SHORT call in a 15-min window matched where BTC finished vs its open. Saved in this browser.</div></div>
- <div class="card"><div class="mut">BUY vs SELL PRESSURE</div>
-  <div class="row"><span>Trade flow (60s)</span><span id="fl">-</span></div><div class="bar"><i id="flb" style="width:50%"></i></div>
-  <div class="row"><span>Order book (±0.5%)</span><span id="ob">-</span></div><div class="bar"><i id="obb" style="width:50%"></i></div></div>
+ <div class="card"><div class="mut">BUY / SELL PRESSURE · COINBASE BTC-USD</div>
+  <div class="sub">Market orders, last 60 seconds</div>
+  <div class="row"><b class="up" id="bu">Buyers -</b><b class="dn" id="su">Sellers -</b></div><div class="bar"><i id="flb" style="width:50%"></i></div><div class="sub" id="btc"></div>
+  <div class="sub">Resting orders within 0.5% of price</div>
+  <div class="row"><b class="up" id="bd">Bids -</b><b class="dn" id="ad">Asks -</b></div><div class="bar"><i id="obb" style="width:50%"></i></div></div>
  <div class="card"><div class="mut">LIVE MARKET ODDS</div>
   <div class="row"><span>Kalshi YES (bid/ask)</span><span id="k">-</span></div><div class="row"><span>Polymarket Up / Down</span><span id="p">-</span></div></div>
  <div class="card err" id="errs"></div>
@@ -46,16 +53,16 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;t
 </div></main>
 <script>
 let tf='c1',TGT=null,lines=[],$=(i)=>document.getElementById(i),D=null,f=(n,d=2)=>n==null?'-':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#131722'},textColor:'#7c859b'},grid:{vertLines:{color:'#1c2030'},horzLines:{color:'#1c2030'}},timeScale:{timeVisible:true,secondsVisible:true},rightPriceScale:{borderColor:'#232838'}});
-const cs=chart.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
+const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#10141b'},textColor:'#6b7689'},grid:{vertLines:{color:'#1a2029'},horzLines:{color:'#1a2029'}},timeScale:{timeVisible:true,secondsVisible:true},rightPriceScale:{borderColor:'#1e2430'}});
+const cs=chart.addCandlestickSeries({upColor:'#2ebd85',downColor:'#f6465d',borderVisible:false,wickUpColor:'#2ebd85',wickDownColor:'#f6465d'});
 cs.applyOptions({autoscaleInfoProvider:o=>{const r=o();if(r&&TGT){r.priceRange.minValue=Math.min(r.priceRange.minValue,TGT);r.priceRange.maxValue=Math.max(r.priceRange.maxValue,TGT)}return r}});
 new ResizeObserver(()=>chart.applyOptions({width:$('chart').clientWidth})).observe($('chart'));
 $('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));draw(true)};
 function draw(fit){if(!D)return;const d=D[tf]||[];cs.setData(d.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  lines.forEach(l=>cs.removePriceLine(l));lines=[];const L=(p,c,t)=>lines.push(cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t}));
- const Z=D.zones[tf]||{};(Z.supply||[]).forEach(z=>{L(z.top,'#ef5350','SUPPLY');L(z.bottom,'#ef5350','')});(Z.demand||[]).forEach(z=>{L(z.top,'#26a69a','DEMAND');L(z.bottom,'#26a69a','')});
+ const Z=D.zones[tf]||{};(Z.supply||[]).forEach(z=>{L(z.top,'#f6465d','SUPPLY');L(z.bottom,'#f6465d','')});(Z.demand||[]).forEach(z=>{L(z.top,'#2ebd85','DEMAND');L(z.bottom,'#2ebd85','')});
  TGT=D.kalshi&&D.kalshi.strike?D.kalshi.strike:null;if(TGT)lines.push(cs.createPriceLine({price:TGT,color:'#f5c542',lineStyle:0,lineWidth:2,title:'KALSHI TARGET $'+f(TGT)}));const sec={c15:15,c1:60,c5:300}[tf],first=d.length?d[0].time:0,m={};(D.marks||[]).forEach(x=>{const k=Math.floor(x.time/sec)*sec;if(k>=first)m[k]=x});
- cs.setMarkers(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.side=='LONG';return{time:k,position:l?'belowBar':'aboveBar',color:l?'#26a69a':'#ef5350',shape:l?'arrowUp':'arrowDown',text:(l?'LONG ':'SHORT ')+x.conf+'%'}}));if(fit)chart.timeScale().fitContent()}
+ cs.setMarkers(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.dir=='LONG';return x.kind=='SELL'?{time:k,position:'aboveBar',color:'#e0a526',shape:'circle',text:'SELL'}:{time:k,position:l?'belowBar':'aboveBar',color:l?'#2ebd85':'#f6465d',shape:l?'arrowUp':'arrowDown',text:'BUY '+(l?'UP':'DOWN')}}));if(fit)chart.timeScale().fitContent()}
 const KEY='lnao_record';let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
 function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){R[x.start]={side:x.side,result:x.result};ch=true}});
  if(ch)try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){}
@@ -63,6 +70,7 @@ function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){
  $('pct').textContent=p==null?'No results yet':f(p,1)+'%';$('pct').className='big '+(p==null?'mut':p>=50?'up':'dn');$('w').textContent=w+' W';$('l').textContent=l+' L';$('n').textContent=a.length+' calls';$('pb').style.width=(p||0)+'%';
  const d0=Math.floor(Date.now()/86400000)*86400,t=Object.entries(R).filter(([k])=>+k>=d0).map(([,v])=>v),tw=t.filter(x=>x.result=='WIN').length;$('today').textContent='Today: '+tw+'W / '+(t.length-tw)+'L'}
 $('rs').onclick=()=>{if(confirm('Reset your saved record?')){R={};try{localStorage.removeItem(KEY)}catch(e){}track()}};
+const $$=(n)=>n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(0)+'K':'$'+n.toFixed(0);
 let SRC='k';$('src').onclick=(e)=>{if(!e.target.dataset.s||!D)return;SRC=e.target.dataset.s;[...$('src').children].forEach(b=>b.classList.toggle('on',b===e.target));lean()};
 function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let up=null;if(SRC=='k'&&k)up=(k.yesBid+k.yesAsk)/2;else if(SRC=='p'&&p)up=p.up;
  if(up==null){$('lean').textContent='n/a';$('lean').className='big mut';$('lu').textContent='UP -';$('ld').textContent='DOWN -';$('lnote').textContent=nm+' data unavailable right now.';return}
@@ -71,16 +79,16 @@ function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let 
  $('lnote').textContent=(L=='TOSS-UP'?'No strong lean. ':g&&g.side!='WAIT'?((g.side=='LONG')==(L=='UP')?'Our model agrees with the market. ':'Our model disagrees with the market. '):'')+'Odds show what traders are paying, not a guarantee.'}
 async function tick(){try{D=await (await fetch('/api/state')).json()}catch(e){$('px').textContent='server unreachable';return}
  draw(false);track();lean();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
- const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'⚠ '+k+': '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
+ const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
  $('px').textContent='BTC $'+f(s.price);const T=D.kalshi&&D.kalshi.strike;$('open').textContent=T?'$'+f(T):'n/a';const d=T?s.price-T:null;$('vs').innerHTML=d==null?'-':'<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+(d>=0?' (UP side)':' (DOWN side)')+'</span>';
- $('side').textContent=s.side=='LONG'?'BUY IN':s.side=='SHORT'?'SELL':'WAIT';$('side').className='act '+(s.side=='LONG'?'buy':s.side=='SHORT'?'sell':'');$('sub').textContent=s.side=='LONG'?'Model sees UP: LONG call':s.side=='SHORT'?'Model sees DOWN: SHORT call':'No clear edge right now';$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
+ const a=s.action,dr=s.dir=='LONG'?'UP':'DOWN';$('side').textContent=a=='SELL'||a=='WAIT'?a:a+' '+dr;$('side').className='act '+({BUY:s.dir=='LONG'?'bu':'bd',SELL:'sl',HOLD:'hd'}[a]||'');$('sub').textContent=s.note;$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
  $('pup').textContent=f(s.pUp*100,1)+'%';$('mk').textContent=s.mktUp==null?'-':f(s.mktUp*100,1)+'%';$('edge').textContent=s.edge==null?'-':(s.edge>0?'+':'')+f(s.edge*100,1)+' pts';
  $('why').textContent=s.left<45?'Under 45s left: no new calls.':s.conf<20?'Low confidence: the model sees no clear edge.':'Based on distance from open vs. volatility, trade flow, book imbalance and momentum.';
- const fl=(s.buyVol+s.sellVol)?s.buyVol/(s.buyVol+s.sellVol)*100:50;$('fl').textContent=f(fl,0)+'% buying';$('flb').style.width=fl+'%';
- const ob=(s.bidV+s.askV)?s.bidV/(s.bidV+s.askV)*100:50;$('ob').textContent=f(ob,0)+'% bids';$('obb').style.width=ob+'%';
+ const bu=s.buyUsd||0,su=s.sellUsd||0,fl=(bu+su)?bu/(bu+su)*100:50;$('bu').textContent='Buyers '+$$(bu);$('su').textContent='Sellers '+$$(su);$('flb').style.width=fl+'%';$('btc').textContent=f(s.buyVol,2)+' BTC bought / '+f(s.sellVol,2)+' BTC sold';
+ const bd=s.bidUsd||0,ad=s.askUsd||0,ob=(bd+ad)?bd/(bd+ad)*100:50;$('bd').textContent='Bids '+$$(bd);$('ad').textContent='Asks '+$$(ad);$('obb').style.width=ob+'%';
  const k=D.kalshi,p=D.poly;$('k').textContent=k?f(k.yesBid*100,0)+'¢ / '+f(k.yesAsk*100,0)+'¢':'n/a';$('p').textContent=p?f(p.up*100,1)+'¢ / '+f(p.down*100,1)+'¢':'n/a';
  const g=D.log.filter(x=>x.result),w=g.filter(x=>x.result=='WIN').length;
- $('log').innerHTML=(g.length?'<p>Record: '+w+'/'+g.length+' ('+f(w/g.length*100,0)+'%)</p>':'')+'<table>'+D.log.slice().reverse().map(x=>'<tr><td>'+new Date(x.start*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</td><td class="'+(x.side=='LONG'?'up':'dn')+'">'+x.side+'</td><td>'+x.conf+'%</td><td class="'+(x.result=='WIN'?'up':x.result?'dn':'')+'">'+(x.result||'pending')+'</td></tr>').join('')+'</table>'}
+ $('log').innerHTML=(g.length?'<p>Record: '+w+'/'+g.length+' ('+f(w/g.length*100,0)+'%)</p>':'')+'<table>'+D.log.slice().reverse().map(x=>'<tr><td>'+new Date(x.start*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</td><td class="'+(x.side=='LONG'?'up':'dn')+'">'+(x.side=='LONG'?'UP':'DOWN')+'</td><td>'+x.conf+'%</td><td class="'+(x.result=='WIN'?'up':x.result?'dn':'')+'">'+(x.result||'pending')+'</td></tr>').join('')+'</table>'}
 tick().then(()=>draw(true));setInterval(tick,2000);
 </script></body></html>
