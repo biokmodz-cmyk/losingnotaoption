@@ -55,14 +55,14 @@ function computeSignal() { // runs every 10s
   const price = last.price, t = now(), start = Math.floor(t / WIN) * WIN, left = start + WIN - t;
   const openC = S.c1.find((c) => c.time === start), open = (S.kalshi && S.kalshi.strike) || (openC && openC.open) || null; if (!open) return;
   const rets = S.c1.slice(-30).map((c, i, a) => i ? Math.log(c.close / a[i - 1].close) : 0).slice(1);
-  const sd = Math.sqrt(rets.reduce((s, x) => s + x * x, 0) / rets.length) * price || 1; // $ per sqrt(min)
-  const z = (price - open) / (sd * Math.sqrt(Math.max(left / 60, 0.1)));
+  const rms = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length), sd = Math.max(rms(rets), rms(rets.slice(-10))) * price || 1; // $ per sqrt(min)
+  const z = (price - open) / (sd * Math.sqrt(Math.max(left, 0) / 60 + 0.5));
   const rec = S.trades.filter((x) => x.time > t - 60), bv = rec.filter((x) => x.takerBuy).reduce((s, x) => s + x.size, 0), sv = rec.reduce((s, x) => s + x.size, 0) - bv;
   const flow = bv + sv > 0 ? (bv - sv) / (bv + sv) : 0;
   let imb = 0, bidV = 0, askV = 0, bidU = 0, askU = 0;
   if (S.book) { const lim = price * 0.005; bidV = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + +b[1], 0); askV = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + +a[1], 0); imb = bidV + askV ? (bidV - askV) / (bidV + askV) : 0; bidU = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + b[0] * b[1], 0); askU = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + a[0] * a[1], 0); }
   const old = S.trades.find((x) => x.time > t - 60), mom = old ? Math.max(-1, Math.min(1, (price - old.price) / (sd || 1))) : 0;
-  const pUp = cdf(z + 0.5 * flow + 0.3 * imb + 0.2 * mom), conf = Math.round(Math.abs(pUp - 0.5) * 200);
+  const pUp = Math.min(0.97, Math.max(0.03, 1 / (1 + Math.exp(-1.5 * z)) + 0.025 * flow + 0.015 * imb + 0.01 * mom)), conf = Math.round(Math.abs(pUp - 0.5) * 200);
   let side = pUp > 0.6 ? 'LONG' : pUp < 0.4 ? 'SHORT' : 'WAIT'; if (left < 45) side = 'WAIT';
   const mkt = S.kalshi ? (S.kalshi.yesBid + S.kalshi.yesAsk) / 2 : null;
   // Suggested-position logic: BUY to enter, HOLD while it works, SELL to take profit / on reversal / near the end
@@ -71,7 +71,8 @@ function computeSignal() { // runs every 10s
   const mark = (kind, d) => S.marks.push({ time: Math.floor(t), kind, dir: d, price, conf, grade: conf > 70 ? 'A' : 'B' });
   if (S.pos && S.pos.start !== start) S.pos = null;
   let action = 'WAIT', dir = null, note = '';
-  const cand = side !== 'WAIT' && conf > 45 ? side : null; S.eCnt = cand && S.eCnt && S.eCnt.side === cand ? { side: cand, n: S.eCnt.n + 1 } : { side: cand, n: cand ? 1 : 0 };
+  const ms = mkt != null && kb && kb.yesAsk - kb.yesBid <= 0.1 ? (side === 'LONG' ? mkt : 1 - mkt) : null, disagree = side !== 'WAIT' && ms != null && ms < 0.4;
+  const cand = side !== 'WAIT' && conf > 45 && !disagree ? side : null; S.eCnt = cand && S.eCnt && S.eCnt.side === cand ? { side: cand, n: S.eCnt.n + 1 } : { side: cand, n: cand ? 1 : 0 };
   if (S.pos) {
     const isL = S.pos.side === 'LONG', val = kb ? (isL ? kb.yesBid : kb.noBid) : null, pHeld = isL ? pUp : 1 - pUp;
     S.rv = pHeld < 0.45 ? (S.rv || 0) + 1 : 0;
@@ -88,7 +89,7 @@ function computeSignal() { // runs every 10s
     else if (S.eCnt.n >= 3) { S.pos = { side, start, t, grade: conf > 70 ? 'A' : 'B', conf, entry: kb ? (side === 'LONG' ? kb.yesAsk : kb.noAsk) : null }; action = 'BUY'; dir = side; S.rv = 0; mark('BUY', side); if (!S.log.find((x) => x.start === start)) S.log.push({ start, side, conf, grade: S.pos.grade, open, entry: price });
       note = 'Grade ' + S.pos.grade + ' call, ' + conf + '% confidence. Model sees ' + nm(side) + (S.pos.entry != null ? '. Entry about ' + c100(S.pos.entry) + '¢' : ''); }
   }
-  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
+  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : disagree && conf > 45 ? 'Model leans ' + nm(side) + ' but Kalshi disagrees, no call' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
   S.marks = S.marks.slice(-150);
   S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
   

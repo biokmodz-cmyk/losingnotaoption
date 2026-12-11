@@ -41,6 +41,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
   <div class="mut" id="lnote" style="font-size:12px;margin-top:6px"></div></div>
  <div class="card"><div class="mut">TRACK RECORD (15-min calls)</div><div class="big" id="pct">-</div>
   <div class="row"><b class="up" id="w">0 W</b><b class="dn" id="l">0 L</b><span class="mut" id="n">0 calls</span></div><div class="bar"><i id="pb" style="width:0"></i></div>
+  <div class="sub" id="gr" style="margin:6px 0 0"></div>
   <div class="row"><span class="mut" id="today"></span><button id="rs" style="background:none;border:1px solid var(--line);color:var(--mut);border-radius:5px;cursor:pointer">Reset</button></div>
   <div class="mut" style="font-size:11px">A WIN means the first LONG/SHORT call in a 15-min window matched where BTC finished vs its open. Saved in this browser.</div></div>
  <div class="card"><div class="mut">BUY / SELL PRESSURE · COINBASE BTC-USD</div>
@@ -66,10 +67,10 @@ function draw(fit){if(!D)return;const d=D[tf]||[];cs.setData(d.map(({time,open,h
  TGT=D.kalshi&&D.kalshi.strike?D.kalshi.strike:null;if(TGT)lines.push(cs.createPriceLine({price:TGT,color:'#f5c542',lineStyle:0,lineWidth:2,title:'KALSHI TARGET $'+f(TGT)}));const sec={c15:15,c1:60,c5:300}[tf],first=d.length?d[0].time:0,m={};(D.marks||[]).forEach(x=>{const k=Math.floor(x.time/sec)*sec;if(k>=first)m[k]=x});
  cs.setMarkers(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.dir=='LONG';return x.kind=='SELL'?{time:k,position:'aboveBar',color:'#e0a526',shape:'circle',text:'SELL'}:{time:k,position:l?'belowBar':'aboveBar',color:l?'#2ebd85':'#f6465d',shape:l?'arrowUp':'arrowDown',text:(x.grade||'B')+' '+(l?'LONG':'SHORT')+' '+x.conf+'%'}}));if(fit)chart.timeScale().fitContent()}
 const KEY='lnao_record';let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
-function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){R[x.start]={side:x.side,result:x.result};ch=true}});
+function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){R[x.start]={side:x.side,result:x.result,grade:x.grade};ch=true}});
  if(ch)try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){}
  const a=Object.values(R),w=a.filter(x=>x.result=='WIN').length,l=a.length-w,p=a.length?w/a.length*100:null;
- $('pct').textContent=p==null?'No results yet':f(p,1)+'%';$('pct').className='big '+(p==null?'mut':p>=50?'up':'dn');$('w').textContent=w+' W';$('l').textContent=l+' L';$('n').textContent=a.length+' calls';$('pb').style.width=(p||0)+'%';
+ $('pct').textContent=p==null?'No results yet':f(p,1)+'%';$('pct').className='big '+(p==null?'mut':p>=50?'up':'dn');$('w').textContent=w+' W';$('l').textContent=l+' L';$('n').textContent=a.length+' calls';$('pb').style.width=(p||0)+'%';const ga=(g)=>{const q=a.filter(x=>x.grade==g),k=q.filter(x=>x.result=='WIN').length;return g+' calls: '+k+'/'+q.length};$('gr').textContent=ga('A')+'  ·  '+ga('B');
  const d0=Math.floor(Date.now()/86400000)*86400,t=Object.entries(R).filter(([k])=>+k>=d0).map(([,v])=>v),tw=t.filter(x=>x.result=='WIN').length;$('today').textContent='Today: '+tw+'W / '+(t.length-tw)+'L'}
 $('rs').onclick=()=>{if(confirm('Reset your saved record?')){R={};try{localStorage.removeItem(KEY)}catch(e){}track()}};
 const $$=(n)=>n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(0)+'K':'$'+n.toFixed(0);
