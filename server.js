@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
 const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: { supply: [], demand: [] }, log: [], errors: {}, updated: 0 };
+const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: { supply: [], demand: [] }, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
 const WIN = 900, now = () => Date.now() / 1000;
 const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
 const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
@@ -66,6 +66,7 @@ function computeSignal() { // runs every 10s
   let side = pUp > 0.6 ? 'LONG' : pUp < 0.4 ? 'SHORT' : 'WAIT'; if (left < 45) side = 'WAIT';
   const mkt = S.kalshi ? (S.kalshi.yesBid + S.kalshi.yesAsk) / 2 : null;
   S.signal = { side, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, mom, mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  if (side !== 'WAIT' && side !== S.lastSide) S.marks.push({ time: Math.floor(t), side, price, conf }); S.lastSide = side; S.marks = S.marks.slice(-150);
   const w = S.log.find((x) => x.start === start); if (!w && side !== 'WAIT') S.log.push({ start, side, conf, open, entry: price });
   for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
   S.log = S.log.slice(-50);
@@ -74,6 +75,6 @@ setInterval(pollTrades, 2000); setInterval(pollSlow, 5000); setInterval(computeS
 pollTrades().then(pollSlow).then(computeSignal);
 http.createServer((q, r) => {
   if (q.url.startsWith('/api/state')) { r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: S.zones, kalshi: S.kalshi, poly: S.poly, signal: S.signal, log: S.log, errors: S.errors })); }
+    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: S.zones, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
   r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));

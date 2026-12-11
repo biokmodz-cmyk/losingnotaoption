@@ -13,21 +13,25 @@ main{display:grid;grid-template-columns:1fr 340px;gap:12px;padding:12px}
 .tabs button.on{color:var(--tx);background:var(--line)}
 #chart{height:460px}.big{font-size:34px;font-weight:700}.row{display:flex;justify-content:space-between;margin:6px 0}
 .bar{height:10px;border-radius:5px;background:var(--dn);overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}
-.up{color:var(--up)}.dn{color:var(--dn)}.err{color:#f5a623;font-size:12px}
+.act{font-size:30px;font-weight:800;text-align:center;padding:14px;border-radius:8px;background:#232838;color:var(--mut)}.act.buy{background:var(--up);color:#06231f}.act.sell{background:var(--dn);color:#2b0807}.up{color:var(--up)}.dn{color:var(--dn)}.err{color:#f5a623;font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:3px 4px;text-align:left}
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
 <main><div>
  <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button></div><div id="chart"></div>
-  <div class="mut" style="margin-top:6px">Dashed red = supply zones (resistance), dashed green = demand zones (support), from 5m swing points. Blue = 15-min window open price. 15s candles are built live from real trades and fill in after the server starts.</div></div>
+  <div class="mut" style="margin-top:6px">Arrows = LONG (green, below candle) and SHORT (red, above) calls, placed when the signal flips. Dashed red = supply zones (resistance), dashed green = demand zones (support), from 5m swing points. Blue = 15-min window open price. 15s candles are built live from real trades and fill in after the server starts.</div></div>
  <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
 </div><div>
  <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
   <div class="row"><span class="mut">Window open</span><span id="open">-</span></div><div class="row"><span class="mut">Vs open</span><span id="vs">-</span></div></div>
- <div class="card"><div class="mut">MODEL SIGNAL (updates every 10s)</div><div class="big" id="side">WAIT</div>
+ <div class="card"><div class="mut">ACTION (updates every 10s)</div><div id="side" class="act">WAIT</div><div class="mut" id="sub" style="margin:4px 0 8px">LONG = buy in, SHORT = sell</div>
   <div class="row"><span class="mut">Confidence</span><span id="conf">-</span></div><div class="bar"><i id="confbar" style="width:0"></i></div>
   <div class="row"><span class="mut">Model P(up)</span><span id="pup">-</span></div><div class="row"><span class="mut">Market P(up) Kalshi</span><span id="mk">-</span></div><div class="row"><span class="mut">Model edge</span><span id="edge">-</span></div>
   <div class="mut" id="why" style="margin-top:6px;font-size:12px"></div></div>
+ <div class="card"><div class="mut">TRACK RECORD (15-min calls)</div><div class="big" id="pct">-</div>
+  <div class="row"><b class="up" id="w">0 W</b><b class="dn" id="l">0 L</b><span class="mut" id="n">0 calls</span></div><div class="bar"><i id="pb" style="width:0"></i></div>
+  <div class="row"><span class="mut" id="today"></span><button id="rs" style="background:none;border:1px solid var(--line);color:var(--mut);border-radius:5px;cursor:pointer">Reset</button></div>
+  <div class="mut" style="font-size:11px">A WIN means the first LONG/SHORT call in a 15-min window matched where BTC finished vs its open. Saved in this browser.</div></div>
  <div class="card"><div class="mut">BUY vs SELL PRESSURE</div>
   <div class="row"><span>Trade flow (60s)</span><span id="fl">-</span></div><div class="bar"><i id="flb" style="width:50%"></i></div>
   <div class="row"><span>Order book (±0.5%)</span><span id="ob">-</span></div><div class="bar"><i id="obb" style="width:50%"></i></div></div>
@@ -45,13 +49,21 @@ $('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...
 function draw(fit){if(!D)return;const d=D[tf]||[];cs.setData(d.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  lines.forEach(l=>cs.removePriceLine(l));lines=[];const L=(p,c,t)=>lines.push(cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t}));
  (D.zones.supply||[]).forEach(z=>{L(z.top,'#ef5350','SUPPLY');L(z.bottom,'#ef5350','')});(D.zones.demand||[]).forEach(z=>{L(z.top,'#26a69a','DEMAND');L(z.bottom,'#26a69a','')});
- if(D.signal)lines.push(cs.createPriceLine({price:D.signal.open,color:'#4f8cff',lineStyle:0,lineWidth:1,title:'WINDOW OPEN'}));if(fit)chart.timeScale().fitContent()}
+ if(D.signal)lines.push(cs.createPriceLine({price:D.signal.open,color:'#4f8cff',lineStyle:0,lineWidth:1,title:'WINDOW OPEN'}));const sec={c15:15,c1:60,c5:300}[tf],first=d.length?d[0].time:0,m={};(D.marks||[]).forEach(x=>{const k=Math.floor(x.time/sec)*sec;if(k>=first)m[k]=x});
+ cs.setMarkers(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.side=='LONG';return{time:k,position:l?'belowBar':'aboveBar',color:l?'#26a69a':'#ef5350',shape:l?'arrowUp':'arrowDown',text:(l?'LONG ':'SHORT ')+x.conf+'%'}}));if(fit)chart.timeScale().fitContent()}
+const KEY='lnao_record';let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
+function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){R[x.start]={side:x.side,result:x.result};ch=true}});
+ if(ch)try{localStorage.setItem(KEY,JSON.stringify(R))}catch(e){}
+ const a=Object.values(R),w=a.filter(x=>x.result=='WIN').length,l=a.length-w,p=a.length?w/a.length*100:null;
+ $('pct').textContent=p==null?'No results yet':f(p,1)+'%';$('pct').className='big '+(p==null?'mut':p>=50?'up':'dn');$('w').textContent=w+' W';$('l').textContent=l+' L';$('n').textContent=a.length+' calls';$('pb').style.width=(p||0)+'%';
+ const d0=Math.floor(Date.now()/86400000)*86400,t=Object.entries(R).filter(([k])=>+k>=d0).map(([,v])=>v),tw=t.filter(x=>x.result=='WIN').length;$('today').textContent='Today: '+tw+'W / '+(t.length-tw)+'L'}
+$('rs').onclick=()=>{if(confirm('Reset your saved record?')){R={};try{localStorage.removeItem(KEY)}catch(e){}track()}};
 async function tick(){try{D=await (await fetch('/api/state')).json()}catch(e){$('px').textContent='server unreachable';return}
- draw(false);const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
+ draw(false);track();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
  const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'⚠ '+k+': '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
  $('px').textContent='BTC $'+f(s.price);$('open').textContent='$'+f(s.open);const d=s.price-s.open;$('vs').innerHTML='<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+'</span>';
- $('side').textContent=s.side;$('side').className='big '+(s.side=='LONG'?'up':s.side=='SHORT'?'dn':'mut');$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
+ $('side').textContent=s.side=='LONG'?'BUY IN':s.side=='SHORT'?'SELL':'WAIT';$('side').className='act '+(s.side=='LONG'?'buy':s.side=='SHORT'?'sell':'');$('sub').textContent=s.side=='LONG'?'Model sees UP: LONG call':s.side=='SHORT'?'Model sees DOWN: SHORT call':'No clear edge right now';$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
  $('pup').textContent=f(s.pUp*100,1)+'%';$('mk').textContent=s.mktUp==null?'-':f(s.mktUp*100,1)+'%';$('edge').textContent=s.edge==null?'-':(s.edge>0?'+':'')+f(s.edge*100,1)+' pts';
  $('why').textContent=s.left<45?'Under 45s left: no new calls.':s.conf<20?'Low confidence: the model sees no clear edge.':'Based on distance from open vs. volatility, trade flow, book imbalance and momentum.';
  const fl=(s.buyVol+s.sellVol)?s.buyVol/(s.buyVol+s.sellVol)*100:50;$('fl').textContent=f(fl,0)+'% buying';$('flb').style.width=fl+'%';
