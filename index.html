@@ -20,11 +20,16 @@ main{display:grid;grid-template-columns:1fr 350px;gap:10px;padding:10px 12px}@me
 .act.bu{color:var(--up);border-left-color:var(--up)}.act.bd{color:var(--dn);border-left-color:var(--dn)}.act.sl{color:var(--amb);border-left-color:var(--amb)}.act.hd{color:var(--acc);border-left-color:var(--acc)}
 .up{color:var(--up)}.dn{color:var(--dn)}.err{color:var(--amb);font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}td,th{padding:4px;text-align:left;border-bottom:1px solid var(--line)}
+.tl{position:relative;margin-top:2px}.tr{display:flex;align-items:center;height:18px}.tr label{width:92px;font-size:11px;color:var(--mut)}.tk{position:relative;flex:1;height:8px;background:#0c1016;border:1px solid var(--line);border-radius:2px}.tk i{position:absolute;top:0;bottom:0;opacity:.85}
+.nw{position:absolute;left:92px;right:0;top:0;bottom:16px;pointer-events:none}.nw div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}
+.hrs{display:flex;justify-content:space-between;margin:2px 0 0 92px;font-size:10px;color:var(--mut)}
+.note{margin-top:10px;padding:8px 10px;background:#0c1016;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.note span{color:var(--mut)}
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
 <main><div>
  <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button><button data-t="tv">TradingView</button></div><div id="chart"></div><div id="tvw" style="display:none;height:480px"></div>
   <div class="mut" style="margin-top:6px">Arrows mark entries with confidence: A = over 70%, B = over 45% (weaker calls are not shown). Amber dot = SELL. Dashed red = nearest supply line (resistance), dashed green = nearest demand line (support), from swing highs/lows on the timeframe you're viewing (15s ones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. Candles use the median price of Coinbase, Kraken, Bitstamp and Gemini; 15s candles start empty and build up after the server starts, and older 1m/5m history comes from Coinbase. The TradingView tab shows TradingView's own chart, without our arrows or target line.</div></div>
+ <div class="card" id="sess"><div class="mut">24-HOUR SESSION TIMELINE · YOUR LOCAL TIME</div><div id="tl"></div><div class="note" id="notes"></div></div>
  <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
 </div><div>
  <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
@@ -79,6 +84,16 @@ function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){
 $('rs').onclick=()=>{if(confirm('Reset your saved record?')){R={};try{localStorage.removeItem(KEY)}catch(e){}track()}};
 const $$=(n)=>n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(0)+'K':'$'+n.toFixed(0);
 let tvOn=false;function initTV(){if(tvOn)return;tvOn=true;const w=$('tvw');w.innerHTML='<div class="tradingview-widget-container" style="height:100%;width:100%"><div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div></div>';const s=document.createElement('script');s.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';s.async=true;s.text=JSON.stringify({autosize:true,symbol:'COINBASE:BTCUSD',interval:'1',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',allow_symbol_change:false,studies:['RSI@tv-basicstudies'],support_host:'https://www.tradingview.com'});w.firstChild.appendChild(s)}
+const SESS=[{n:'New York',z:'America/New_York',o:[9,30],c:[16,0],col:'#2ebd85'},{n:'London',z:'Europe/London',o:[8,0],c:[16,30],col:'#5b8def'},{n:'Asia (Tokyo)',z:'Asia/Tokyo',o:[9,0],c:[15,30],col:'#e0a526'}];
+const zOff=(z,t)=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)).reduce((a,x)=>(a[x.type]=+x.value,a),{});return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(t/1000)*1000};
+const zAt=(z,y,m,d,h,mi)=>{const g=Date.UTC(y,m,d,h,mi);return g-zOff(z,g-zOff(z,g))};
+function sessIv(s,mid){const p=new Intl.DateTimeFormat('en-US',{timeZone:s.z,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(mid)).reduce((a,x)=>(a[x.type]=+x.value,a),{});const out=[];for(let k=-1;k<=4;k++){const dt=new Date(Date.UTC(p.year,p.month-1,p.day+k)),w=dt.getUTCDay();if(w==0||w==6)continue;const y=dt.getUTCFullYear(),m=dt.getUTCMonth(),d=dt.getUTCDate();out.push([zAt(s.z,y,m,d,s.o[0],s.o[1]),zAt(s.z,y,m,d,s.c[0],s.c[1])])}return out}
+function renderSessions(){const now=Date.now(),dn=new Date(),mid=new Date(dn.getFullYear(),dn.getMonth(),dn.getDate()).getTime(),DAY=864e5,tm=(t)=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),dur=(ms)=>{const m=Math.round(ms/6e4);return (m>=60?Math.floor(m/60)+'h ':'')+(m%60)+'m'};let rows='',notes='';
+ for(const s of SESS){const iv=sessIv(s,mid);let seg='';for(const [a,b] of iv){const x=Math.max(a,mid),y=Math.min(b,mid+DAY);if(y>x)seg+='<i style="left:'+(x-mid)/DAY*100+'%;width:'+(y-x)/DAY*100+'%;background:'+s.col+'"></i>'}
+  rows+='<div class="tr"><label>'+s.n+'</label><div class="tk">'+seg+'</div></div>';const cur=iv.find(([a,b])=>now>=a&&now<b),nx=iv.find(([a])=>a>now),nm='<b style="color:'+s.col+'">'+s.n+'</b> ';
+  notes+='<div>'+nm+(cur?'<b class="up">OPEN</b> <span>closes in '+dur(cur[1]-now)+' · '+tm(cur[0])+' to '+tm(cur[1])+'</span>':'<b class="mut">CLOSED</b> <span>'+(nx?'opens in '+dur(nx[0]-now)+' · '+new Date(nx[0]).toLocaleDateString([],{weekday:'short'})+' '+tm(nx[0]):'')+'</span>')+'</div>'}
+ $('tl').innerHTML='<div class="tl">'+rows+'<div class="nw"><div style="left:'+(now-mid)/DAY*100+'%"></div></div><div class="hrs">'+['12a','3a','6a','9a','12p','3p','6p','9p','12a'].map(x=>'<span>'+x+'</span>').join('')+'</div></div>';
+ $('notes').innerHTML=notes+'<div style="margin-top:4px"><span>Stock-market hours, weekdays, in your local time ('+Intl.DateTimeFormat().resolvedOptions().timeZone+'). Holidays not included. White line = now.</span></div>'}
 let H={c15:[],c1:[],c5:[]},lastFull=0;
 let SRC='k';$('src').onclick=(e)=>{if(!e.target.dataset.s||!D)return;SRC=e.target.dataset.s;[...$('src').children].forEach(b=>b.classList.toggle('on',b===e.target));lean()};
 function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let up=null;if(SRC=='k'&&k)up=(k.yesBid+k.yesAsk)/2;else if(SRC=='p'&&p)up=p.up;
@@ -101,5 +116,5 @@ async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=a
  const k=D.kalshi,p=D.poly;$('k').textContent=k?f(k.yesBid*100,0)+'¢ / '+f(k.yesAsk*100,0)+'¢':'n/a';$('p').textContent=p?f(p.up*100,1)+'¢ / '+f(p.down*100,1)+'¢':'n/a';
  const g=D.log.filter(x=>x.result),w=g.filter(x=>x.result=='WIN').length;
  $('log').innerHTML=(g.length?'<p>Record: '+w+'/'+g.length+' ('+f(w/g.length*100,0)+'%)</p>':'')+'<table>'+D.log.slice().reverse().map(x=>'<tr><td>'+new Date(x.start*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</td><td class="'+(x.side=='LONG'?'up':'dn')+'">'+(x.side=='LONG'?'UP':'DOWN')+'</td><td>'+x.conf+'%</td><td class="'+(x.result=='WIN'?'up':x.result?'dn':'')+'">'+(x.result||'pending')+'</td></tr>').join('')+'</table>'}
-tick().then(()=>draw(true));setInterval(tick,1000);
+renderSessions();setInterval(renderSessions,30000);tick().then(()=>draw(true));setInterval(tick,1000);
 </script></body></html>
