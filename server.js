@@ -2,8 +2,8 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
 const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: { supply: [], demand: [] }, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
-const WIN = 900, now = () => Date.now() / 1000;
+const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
+const E0 = { supply: [], demand: [] }, WIN = 900, now = () => Date.now() / 1000;
 const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
 const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
 
@@ -25,8 +25,8 @@ function candles15s() {
     else { c.high = Math.max(c.high, t.price); c.low = Math.min(c.low, t.price); c.close = t.price; c.volume += t.size; } }
   return [...m.values()].sort((a, b) => a.time - b.time);
 }
-function findZones(c) { // swing pivots on 5m candles -> supply/demand zones
-  const sup = [], dem = [], n = 3, price = c.length ? c[c.length - 1].close : 0;
+function findZones(c, n = 3) { // swing highs/lows -> supply/demand zones
+  const sup = [], dem = [], price = c.length ? c[c.length - 1].close : 0;
   for (let i = n; i < c.length - n; i++) {
     const s = c.slice(i - n, i + n + 1), x = c[i];
     if (s.every((k) => k.high <= x.high)) sup.push({ top: x.high, bottom: Math.max(x.open, x.close), time: x.time });
@@ -37,7 +37,7 @@ function findZones(c) { // swing pivots on 5m candles -> supply/demand zones
 }
 async function pollSlow() {
   try { const [a, b, bk] = await Promise.all([j(CB + '/candles?granularity=60'), j(CB + '/candles?granularity=300'), j(CB + '/book?level=2')]);
-    S.c1 = mapC(a); S.c5 = mapC(b); S.zones = findZones(S.c5); S.book = bk; S.errors.coinbase = null;
+    S.c1 = mapC(a); S.c5 = mapC(b); S.zones = { c5: findZones(S.c5, 3), c1: findZones(S.c1, 3) }; S.book = bk; S.errors.coinbase = null;
   } catch (e) { S.errors.coinbase = e.message; }
   try { const d = await j('https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXBTC15M&status=open&limit=10');
     const m = (d.markets || []).sort((p, q) => p.close_time.localeCompare(q.close_time))[0];
@@ -75,6 +75,6 @@ setInterval(pollTrades, 2000); setInterval(pollSlow, 5000); setInterval(computeS
 pollTrades().then(pollSlow).then(computeSignal);
 http.createServer((q, r) => {
   if (q.url.startsWith('/api/state')) { r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: S.zones, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
+    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: { c15: findZones(candles15s(), 2), c1: S.zones.c1 || E0, c5: S.zones.c5 || E0 }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
   r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));
