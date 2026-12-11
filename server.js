@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
 const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
+const S = { px: {}, samples: [], comp: null, trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
 const E0 = { supply: [], demand: [] }, WIN = 900, now = () => Date.now() / 1000;
 const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
 const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
@@ -50,9 +50,40 @@ async function pollSlow() {
   } catch (e) { S.errors.poly = e.message; S.poly = null; }
   S.updated = now();
 }
-function computeSignal() { // runs every 10s
+// ---- multi-exchange composite price (median of exchanges that feed Kalshi's settlement index) ----
+async function pollTickers() {
+  const get = async (k, f) => { try { S.px[k] = { price: await f(), t: now() }; S.errors['px_' + k] = null; } catch (e) { S.errors['px_' + k] = e.message; } };
+  await Promise.all([
+    get('Coinbase', async () => +(await j(CB + '/ticker')).price),
+    get('Kraken', async () => +Object.values((await j('https://api.kraken.com/0/public/Ticker?pair=XBTUSD')).result)[0].c[0]),
+    get('Bitstamp', async () => +(await j('https://www.bitstamp.net/api/v2/ticker/btcusd/')).last),
+    get('Gemini', async () => +(await j('https://api.gemini.com/v1/pubticker/btcusd')).last),
+  ]);
+  const t = now(), v = Object.values(S.px).filter((x) => t - x.t < 10 && x.price > 0).map((x) => x.price).sort((a, b) => a - b);
+  if (!v.length) return;
+  const m = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  S.comp = { price: m, n: v.length, t }; S.samples.push({ time: Math.floor(t), price: m }); if (S.samples.length > 10800) S.samples.shift();
+}
+function chartCandles(sec) { // candles from composite samples; 1m/5m history before the first sample comes from Coinbase
+  const m = new Map();
+  for (const p of S.samples) { const k = Math.floor(p.time / sec) * sec, c = m.get(k);
+    if (!c) m.set(k, { time: k, open: p.price, high: p.price, low: p.price, close: p.price, volume: 0 });
+    else { c.high = Math.max(c.high, p.price); c.low = Math.min(c.low, p.price); c.close = p.price; } }
+  const live = [...m.values()].sort((a, b) => a.time - b.time);
+  if (sec === 15) return live;
+  const first = S.samples.length ? Math.ceil(S.samples[0].time / sec) * sec : Infinity;
+  return (sec === 60 ? S.c1 : S.c5).filter((c) => c.time < first).concat(live.filter((c) => c.time >= first));
+}
+// ---- TradingView-style indicators ----
+const ema = (a, n) => { const k = 2 / (n + 1); let e = a[0]; for (let i = 1; i < a.length; i++) e = a[i] * k + e * (1 - k); return e; };
+const trend = (c) => (c.length >= 22 ? Math.sign(ema(c.map((x) => x.close), 9) - ema(c.map((x) => x.close), 21)) : null);
+const rsi = (a, n = 14) => { if (a.length <= n) return null; let g = 0, l = 0;
+  for (let i = 1; i <= n; i++) { const d = a[i] - a[i - 1]; if (d > 0) g += d; else l -= d; } g /= n; l /= n;
+  for (let i = n + 1; i < a.length; i++) { const d = a[i] - a[i - 1]; g = (g * (n - 1) + Math.max(d, 0)) / n; l = (l * (n - 1) + Math.max(-d, 0)) / n; }
+  return l === 0 ? 100 : 100 - 100 / (1 + g / l); }; // Wilder RSI, same method TradingView uses
+function computeSignal() { // runs every second
   const last = S.trades[S.trades.length - 1]; if (!last || S.c1.length < 30) return;
-  const price = last.price, t = now(), start = Math.floor(t / WIN) * WIN, left = start + WIN - t;
+  const t = now(), price = S.comp && t - S.comp.t < 10 ? S.comp.price : last.price, start = Math.floor(t / WIN) * WIN, left = start + WIN - t;
   const openC = S.c1.find((c) => c.time === start), open = (S.kalshi && S.kalshi.strike) || (openC && openC.open) || null; if (!open) return;
   const rets = S.c1.slice(-30).map((c, i, a) => i ? Math.log(c.close / a[i - 1].close) : 0).slice(1);
   const rms = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length), sd = Math.max(rms(rets), rms(rets.slice(-10))) * price || 1; // $ per sqrt(min)
@@ -61,7 +92,7 @@ function computeSignal() { // runs every 10s
   const flow = bv + sv > 0 ? (bv - sv) / (bv + sv) : 0;
   let imb = 0, bidV = 0, askV = 0, bidU = 0, askU = 0;
   if (S.book) { const lim = price * 0.005; bidV = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + +b[1], 0); askV = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + +a[1], 0); imb = bidV + askV ? (bidV - askV) / (bidV + askV) : 0; bidU = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + b[0] * b[1], 0); askU = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + a[0] * a[1], 0); }
-  const old = S.trades.find((x) => x.time > t - 60), mom = old ? Math.max(-1, Math.min(1, (price - old.price) / (sd || 1))) : 0;
+  const old = S.samples.find((x) => x.time > t - 60), mom = old ? Math.max(-1, Math.min(1, (price - old.price) / (sd || 1))) : 0;
   const pUp = Math.min(0.97, Math.max(0.03, 1 / (1 + Math.exp(-1.5 * z)) + 0.025 * flow + 0.015 * imb + 0.01 * mom)), conf = Math.round(Math.abs(pUp - 0.5) * 200);
   let side = pUp > 0.6 ? 'LONG' : pUp < 0.4 ? 'SHORT' : 'WAIT'; if (left < 45) side = 'WAIT';
   const mkt = S.kalshi ? (S.kalshi.yesBid + S.kalshi.yesAsk) / 2 : null;
@@ -71,8 +102,10 @@ function computeSignal() { // runs every 10s
   const mark = (kind, d) => S.marks.push({ time: Math.floor(t), kind, dir: d, price, conf, grade: conf > 70 ? 'A' : 'B' });
   if (S.pos && S.pos.start !== start) S.pos = null;
   let action = 'WAIT', dir = null, note = '';
-  const ms = mkt != null && kb && kb.yesAsk - kb.yesBid <= 0.1 ? (side === 'LONG' ? mkt : 1 - mkt) : null, disagree = side !== 'WAIT' && ms != null && ms < 0.4;
-  const cand = side !== 'WAIT' && conf > 45 && !disagree ? side : null; S.eCnt = cand && S.eCnt && S.eCnt.side === cand ? { side: cand, n: S.eCnt.n + 1 } : { side: cand, n: cand ? 1 : 0 };
+  const m1 = chartCandles(60).slice(-100), m15 = chartCandles(15).slice(-100), want = side === 'LONG' ? 1 : -1;
+  const t1 = trend(m1), t15 = trend(m15), rs = rsi(m1.map((x) => x.close)), rsOk = rs == null || (side === 'LONG' ? rs < 75 : rs > 25);
+  const score = [t1 === null || t1 === want, t15 === null || t15 === want, rsOk].filter(Boolean).length, confl = side !== 'WAIT' && score >= 2;
+  const cand = side !== 'WAIT' && conf > 45 && confl ? side : null; S.eCnt = cand && S.eCnt && S.eCnt.side === cand ? { side: cand, n: S.eCnt.n + 1 } : { side: cand, n: cand ? 1 : 0 };
   if (S.pos) {
     const isL = S.pos.side === 'LONG', val = kb ? (isL ? kb.yesBid : kb.noBid) : null, pHeld = isL ? pUp : 1 - pUp;
     S.rv = pHeld < 0.45 ? (S.rv || 0) + 1 : 0;
@@ -89,19 +122,19 @@ function computeSignal() { // runs every 10s
     else if (S.eCnt.n >= 3) { S.pos = { side, start, t, grade: conf > 70 ? 'A' : 'B', conf, entry: kb ? (side === 'LONG' ? kb.yesAsk : kb.noAsk) : null }; action = 'BUY'; dir = side; S.rv = 0; mark('BUY', side); if (!S.log.find((x) => x.start === start)) S.log.push({ start, side, conf, grade: S.pos.grade, open, entry: price });
       note = 'Grade ' + S.pos.grade + ' call, ' + conf + '% confidence. Model sees ' + nm(side) + (S.pos.entry != null ? '. Entry about ' + c100(S.pos.entry) + '¢' : ''); }
   }
-  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : disagree && conf > 45 ? 'Model leans ' + nm(side) + ' but Kalshi disagrees, no call' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
+  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : side !== 'WAIT' && conf > 45 && !confl ? 'Chart checks disagree (' + score + ' of 3), no call' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
   S.marks = S.marks.slice(-150);
-  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, chart: { t1, t15, rsi: rs, score }, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
   
   const w = S.log.find((x) => x.start === start); 
   for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
   S.log = S.log.slice(-50);
 }
 const guard = (fn) => { let b = false; return async () => { if (b) return; b = true; try { await fn(); } finally { b = false; } }; };
-setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
-pollTrades().then(pollSlow).then(computeSignal);
+setInterval(guard(pollTickers), 1000); setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
+pollTickers(); pollTrades().then(pollSlow).then(computeSignal);
 http.createServer((q, r) => {
-  if (q.url.startsWith('/api/state')) { const full = q.url.includes('full=1'), cut = (a) => (full ? a : a.slice(-3)); r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: cut(candles15s()), c1: cut(S.c1), c5: cut(S.c5), zones: { c15: findZones(candles15s(), 2), c1: S.zones.c1 || E0, c5: S.zones.c5 || E0 }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
+  if (q.url.startsWith('/api/state')) { const full = q.url.includes('full=1'), cut = (a) => (full ? a : a.slice(-3)), A15 = chartCandles(15), A1 = chartCandles(60), A5 = chartCandles(300); r.writeHead(200, { 'Content-Type': 'application/json' });
+    return r.end(JSON.stringify({ now: now(), c15: cut(A15), c1: cut(A1), c5: cut(A5), px: S.px, zones: { c15: findZones(A15, 2), c1: findZones(A1, 3), c5: findZones(A5, 3) }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
   r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));

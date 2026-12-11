@@ -23,8 +23,8 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
 <main><div>
- <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button></div><div id="chart"></div>
-  <div class="mut" style="margin-top:6px">Arrows mark entries with confidence: A = over 70%, B = over 45% (weaker calls are not shown). Amber dot = SELL. Dashed red = nearest supply line (resistance), dashed green = nearest demand line (support), from swing highs/lows on the timeframe you're viewing (15s ones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. 15s candles are built live from real trades and fill in after the server starts.</div></div>
+ <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button><button data-t="tv">TradingView</button></div><div id="chart"></div><div id="tvw" style="display:none;height:480px"></div>
+  <div class="mut" style="margin-top:6px">Arrows mark entries with confidence: A = over 70%, B = over 45% (weaker calls are not shown). Amber dot = SELL. Dashed red = nearest supply line (resistance), dashed green = nearest demand line (support), from swing highs/lows on the timeframe you're viewing (15s ones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. Candles use the median price of Coinbase, Kraken, Bitstamp and Gemini; 15s candles start empty and build up after the server starts, and older 1m/5m history comes from Coinbase. The TradingView tab shows TradingView's own chart, without our arrows or target line.</div></div>
  <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
 </div><div>
  <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
@@ -35,6 +35,10 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
   <div class="row"><span class="mut">Confidence</span><span id="conf">-</span></div><div class="bar"><i id="confbar" style="width:0"></i></div>
   <div class="row"><span class="mut">Model P(up)</span><span id="pup">-</span></div><div class="row"><span class="mut">Market P(up) Kalshi</span><span id="mk">-</span></div><div class="row"><span class="mut">Model edge</span><span id="edge">-</span></div>
   <div class="mut" id="why" style="margin-top:6px;font-size:12px"></div></div>
+ <div class="card"><div class="mut">CHART CONFLUENCE</div>
+  <div class="row"><span>1m trend (EMA 9/21)</span><b id="c1t">-</b></div><div class="row"><span>15s trend (EMA 9/21)</span><b id="c15t">-</b></div>
+  <div class="row"><span>RSI (14, 1m)</span><b id="crsi">-</b></div><div class="row"><span>Checks agreeing with call</span><b id="cscore">-</b></div>
+  <div class="sub" id="cpx"></div></div>
  <div class="card"><div class="mut">MARKET LEAN (where traders expect this window to end)</div>
   <div class="tabs" id="src" style="margin:6px 0"><button data-s="k" class="on">Kalshi</button><button data-s="p">Polymarket</button></div>
   <div class="big" id="lean">-</div><div class="row"><b class="up" id="lu">UP -</b><b class="dn" id="ld">DOWN -</b></div><div class="bar"><i id="lb" style="width:50%"></i></div>
@@ -60,8 +64,8 @@ const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:
 const cs=chart.addCandlestickSeries({upColor:'#2ebd85',downColor:'#f6465d',borderVisible:false,wickUpColor:'#2ebd85',wickDownColor:'#f6465d'});
 cs.applyOptions({autoscaleInfoProvider:o=>{const r=o();if(r&&TGT){r.priceRange.minValue=Math.min(r.priceRange.minValue,TGT);r.priceRange.maxValue=Math.max(r.priceRange.maxValue,TGT)}return r}});
 new ResizeObserver(()=>chart.applyOptions({width:$('chart').clientWidth})).observe($('chart'));
-$('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));draw(true)};
-function draw(fit){if(!D)return;const d=D[tf]||[];cs.setData(d.map(({time,open,high,low,close})=>({time,open,high,low,close})));
+$('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));const tv=tf=='tv';$('chart').style.display=tv?'none':'block';$('tvw').style.display=tv?'block':'none';if(tv)initTV();else draw(true)};
+function draw(fit){if(!D||tf=='tv')return;const d=D[tf]||[];cs.setData(d.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  lines.forEach(l=>cs.removePriceLine(l));lines=[];const L=(p,c,t)=>lines.push(cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t}));
  const Z=D.zones[tf]||{},SZ=(Z.supply||[])[0],DZ=(Z.demand||[])[0];if(SZ)L(SZ.bottom,'#f6465d','SUPPLY');if(DZ)L(DZ.top,'#2ebd85','DEMAND');
  TGT=D.kalshi&&D.kalshi.strike?D.kalshi.strike:null;if(TGT)lines.push(cs.createPriceLine({price:TGT,color:'#f5c542',lineStyle:0,lineWidth:2,title:'KALSHI TARGET $'+f(TGT)}));const sec={c15:15,c1:60,c5:300}[tf],first=d.length?d[0].time:0,m={};(D.marks||[]).forEach(x=>{const k=Math.floor(x.time/sec)*sec;if(k>=first)m[k]=x});
@@ -74,6 +78,7 @@ function track(){let ch=false;(D.log||[]).forEach(x=>{if(x.result&&!R[x.start]){
  const d0=Math.floor(Date.now()/86400000)*86400,t=Object.entries(R).filter(([k])=>+k>=d0).map(([,v])=>v),tw=t.filter(x=>x.result=='WIN').length;$('today').textContent='Today: '+tw+'W / '+(t.length-tw)+'L'}
 $('rs').onclick=()=>{if(confirm('Reset your saved record?')){R={};try{localStorage.removeItem(KEY)}catch(e){}track()}};
 const $$=(n)=>n>=1e6?'$'+(n/1e6).toFixed(2)+'M':n>=1e3?'$'+(n/1e3).toFixed(0)+'K':'$'+n.toFixed(0);
+let tvOn=false;function initTV(){if(tvOn)return;tvOn=true;const w=$('tvw');w.innerHTML='<div class="tradingview-widget-container" style="height:100%;width:100%"><div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div></div>';const s=document.createElement('script');s.src='https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';s.async=true;s.text=JSON.stringify({autosize:true,symbol:'COINBASE:BTCUSD',interval:'1',timezone:'Etc/UTC',theme:'dark',style:'1',locale:'en',allow_symbol_change:false,studies:['RSI@tv-basicstudies'],support_host:'https://www.tradingview.com'});w.firstChild.appendChild(s)}
 let H={c15:[],c1:[],c5:[]},lastFull=0;
 let SRC='k';$('src').onclick=(e)=>{if(!e.target.dataset.s||!D)return;SRC=e.target.dataset.s;[...$('src').children].forEach(b=>b.classList.toggle('on',b===e.target));lean()};
 function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let up=null;if(SRC=='k'&&k)up=(k.yesBid+k.yesAsk)/2;else if(SRC=='p'&&p)up=p.up;
@@ -85,8 +90,10 @@ async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=a
  draw(false);track();lean();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
  const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
- $('px').textContent='BTC $'+f(s.price);const T=D.kalshi&&D.kalshi.strike;$('open').textContent=T?'$'+f(T):'n/a';const d=T?s.price-T:null;$('vs').innerHTML=d==null?'-':'<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+(d>=0?' (UP side)':' (DOWN side)')+'</span>';
- const a=s.action,dr=s.dir=='LONG'?'UP':'DOWN';$('side').textContent=a=='SELL'||a=='WAIT'?a:a+' '+dr;$('side').className='act '+({BUY:s.dir=='LONG'?'bu':'bd',SELL:'sl',HOLD:'hd'}[a]||'');$('sub').textContent=s.note;$('flip').textContent=f(s.flip*100,0)+'% · '+(s.flip<.25?'Low':s.flip<.5?'Moderate':'High');$('fbar').style.width=(s.flip*100)+'%';$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
+ $('px').textContent='BTC $'+f(s.price)+' (multi-exchange)';const T=D.kalshi&&D.kalshi.strike;$('open').textContent=T?'$'+f(T):'n/a';const d=T?s.price-T:null;$('vs').innerHTML=d==null?'-':'<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+(d>=0?' (UP side)':' (DOWN side)')+'</span>';
+ const a=s.action,dr=s.dir=='LONG'?'UP':'DOWN';$('side').textContent=a=='SELL'||a=='WAIT'?a:a+' '+dr;$('side').className='act '+({BUY:s.dir=='LONG'?'bu':'bd',SELL:'sl',HOLD:'hd'}[a]||'');$('sub').textContent=s.note;$('flip').textContent=f(s.flip*100,0)+'% · '+(s.flip<.25?'Low':s.flip<.5?'Moderate':'High');$('fbar').style.width=(s.flip*100)+'%';
+ const ch=s.chart||{},ar=(v)=>v==null?'-':v>0?'UP':v<0?'DOWN':'FLAT',cl=(v)=>v>0?'up':v<0?'dn':'';$('c1t').textContent=ar(ch.t1);$('c1t').className=cl(ch.t1);$('c15t').textContent=ar(ch.t15);$('c15t').className=cl(ch.t15);$('crsi').textContent=ch.rsi==null?'-':f(ch.rsi,0);$('cscore').textContent=s.side=='WAIT'?'-':ch.score+' of 3';
+ const px=D.px||{};$('cpx').textContent='Price = median of '+Object.keys(px).length+' exchanges: '+Object.entries(px).map(([k,v])=>k+' $'+f(v.price,0)).join(' · ');$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
  $('pup').textContent=f(s.pUp*100,1)+'%';$('mk').textContent=s.mktUp==null?'-':f(s.mktUp*100,1)+'%';$('edge').textContent=s.edge==null?'-':(s.edge>0?'+':'')+f(s.edge*100,1)+' pts';
  $('why').textContent=s.left<45?'Under 45s left: no new calls.':s.conf<20?'Low confidence: the model sees no clear edge.':'Based on distance from open vs. volatility, trade flow, book imbalance and momentum.';
  const bu=s.buyUsd||0,su=s.sellUsd||0,fl=(bu+su)?bu/(bu+su)*100:50;$('bu').textContent='Buyers '+$$(bu);$('su').textContent='Sellers '+$$(su);$('flb').style.width=fl+'%';$('btc').textContent=f(s.buyVol,2)+' BTC bought / '+f(s.sellVol,2)+' BTC sold';
