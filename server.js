@@ -1,0 +1,79 @@
+// losingnotaoption backend: zero dependencies, needs Node 18+. Run: node server.js
+const http = require('http'), fs = require('fs'), path = require('path');
+const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
+const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+const S = { trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: { supply: [], demand: [] }, log: [], errors: {}, updated: 0 };
+const WIN = 900, now = () => Date.now() / 1000;
+const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
+const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
+
+async function pollTrades() { // real trades -> 15s candles
+  try {
+    for (const t of (await j(CB + '/trades?limit=100')).reverse()) {
+      if (S.seen.has(t.trade_id)) continue; S.seen.add(t.trade_id);
+      S.trades.push({ id: t.trade_id, time: Date.parse(t.time) / 1000, price: +t.price, size: +t.size, takerBuy: t.side === 'sell' }); // Coinbase 'side' = maker side
+    }
+    const cut = now() - 3600; S.trades = S.trades.filter((t) => t.time > cut);
+    if (S.seen.size > 20000) S.seen = new Set(S.trades.map((t) => t.id));
+    S.errors.trades = null;
+  } catch (e) { S.errors.trades = e.message; }
+}
+function candles15s() {
+  const m = new Map();
+  for (const t of S.trades) { const k = Math.floor(t.time / 15) * 15, c = m.get(k);
+    if (!c) m.set(k, { time: k, open: t.price, high: t.price, low: t.price, close: t.price, volume: t.size });
+    else { c.high = Math.max(c.high, t.price); c.low = Math.min(c.low, t.price); c.close = t.price; c.volume += t.size; } }
+  return [...m.values()].sort((a, b) => a.time - b.time);
+}
+function findZones(c) { // swing pivots on 5m candles -> supply/demand zones
+  const sup = [], dem = [], n = 3, price = c.length ? c[c.length - 1].close : 0;
+  for (let i = n; i < c.length - n; i++) {
+    const s = c.slice(i - n, i + n + 1), x = c[i];
+    if (s.every((k) => k.high <= x.high)) sup.push({ top: x.high, bottom: Math.max(x.open, x.close), time: x.time });
+    if (s.every((k) => k.low >= x.low)) dem.push({ top: Math.min(x.open, x.close), bottom: x.low, time: x.time });
+  }
+  const near = (a, up) => a.filter((z) => (up ? z.bottom > price : z.top < price)).sort((p, q) => Math.abs(p.bottom - price) - Math.abs(q.bottom - price)).slice(0, 3);
+  return { supply: near(sup, true), demand: near(dem, false) };
+}
+async function pollSlow() {
+  try { const [a, b, bk] = await Promise.all([j(CB + '/candles?granularity=60'), j(CB + '/candles?granularity=300'), j(CB + '/book?level=2')]);
+    S.c1 = mapC(a); S.c5 = mapC(b); S.zones = findZones(S.c5); S.book = bk; S.errors.coinbase = null;
+  } catch (e) { S.errors.coinbase = e.message; }
+  try { const d = await j('https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXBTC15M&status=open&limit=10');
+    const m = (d.markets || []).sort((p, q) => p.close_time.localeCompare(q.close_time))[0];
+    S.kalshi = m ? { ticker: m.ticker, strike: +m.floor_strike || null, close: Date.parse(m.close_time) / 1000, yesBid: +m.yes_bid_dollars, yesAsk: +m.yes_ask_dollars, noBid: +m.no_bid_dollars, noAsk: +m.no_ask_dollars } : null; S.errors.kalshi = null;
+  } catch (e) { S.errors.kalshi = e.message; S.kalshi = null; }
+  try { const start = Math.floor(now() / WIN) * WIN, ev = await j('https://gamma-api.polymarket.com/events?slug=btc-updown-15m-' + start);
+    const mk = ev[0] && ev[0].markets && ev[0].markets[0];
+    if (mk) { const o = JSON.parse(mk.outcomes), p = JSON.parse(mk.outcomePrices); S.poly = { slug: 'btc-updown-15m-' + start, up: +p[o.indexOf('Up')], down: +p[o.indexOf('Down')] }; } else S.poly = null;
+    S.errors.poly = null;
+  } catch (e) { S.errors.poly = e.message; S.poly = null; }
+  S.updated = now();
+}
+function computeSignal() { // runs every 10s
+  const last = S.trades[S.trades.length - 1]; if (!last || S.c1.length < 30) return;
+  const price = last.price, t = now(), start = Math.floor(t / WIN) * WIN, left = start + WIN - t;
+  const openC = S.c1.find((c) => c.time === start), open = (S.kalshi && S.kalshi.strike) || (openC && openC.open) || null; if (!open) return;
+  const rets = S.c1.slice(-30).map((c, i, a) => i ? Math.log(c.close / a[i - 1].close) : 0).slice(1);
+  const sd = Math.sqrt(rets.reduce((s, x) => s + x * x, 0) / rets.length) * price || 1; // $ per sqrt(min)
+  const z = (price - open) / (sd * Math.sqrt(Math.max(left / 60, 0.1)));
+  const rec = S.trades.filter((x) => x.time > t - 60), bv = rec.filter((x) => x.takerBuy).reduce((s, x) => s + x.size, 0), sv = rec.reduce((s, x) => s + x.size, 0) - bv;
+  const flow = bv + sv > 0 ? (bv - sv) / (bv + sv) : 0;
+  let imb = 0, bidV = 0, askV = 0;
+  if (S.book) { const lim = price * 0.005; bidV = S.book.bids.filter((b) => +b[0] > price - lim).reduce((s, b) => s + +b[1], 0); askV = S.book.asks.filter((a) => +a[0] < price + lim).reduce((s, a) => s + +a[1], 0); imb = bidV + askV ? (bidV - askV) / (bidV + askV) : 0; }
+  const old = S.trades.find((x) => x.time > t - 60), mom = old ? Math.max(-1, Math.min(1, (price - old.price) / (sd || 1))) : 0;
+  const pUp = cdf(z + 0.5 * flow + 0.3 * imb + 0.2 * mom), conf = Math.round(Math.abs(pUp - 0.5) * 200);
+  let side = pUp > 0.6 ? 'LONG' : pUp < 0.4 ? 'SHORT' : 'WAIT'; if (left < 45) side = 'WAIT';
+  const mkt = S.kalshi ? (S.kalshi.yesBid + S.kalshi.yesAsk) / 2 : null;
+  S.signal = { side, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, mom, mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  const w = S.log.find((x) => x.start === start); if (!w && side !== 'WAIT') S.log.push({ start, side, conf, open, entry: price });
+  for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
+  S.log = S.log.slice(-50);
+}
+setInterval(pollTrades, 2000); setInterval(pollSlow, 5000); setInterval(computeSignal, 10000);
+pollTrades().then(pollSlow).then(computeSignal);
+http.createServer((q, r) => {
+  if (q.url.startsWith('/api/state')) { r.writeHead(200, { 'Content-Type': 'application/json' });
+    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: S.zones, kalshi: S.kalshi, poly: S.poly, signal: S.signal, log: S.log, errors: S.errors })); }
+  r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+}).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));
