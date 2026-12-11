@@ -68,36 +68,39 @@ function computeSignal() { // runs every 10s
   // Suggested-position logic: BUY to enter, HOLD while it works, SELL to take profit / on reversal / near the end
   const kb = S.kalshi, c100 = (x) => Math.round(x * 100), nm = (d) => (d === 'LONG' ? 'UP' : 'DOWN');
   const bu = rec.filter((x) => x.takerBuy).reduce((a, x) => a + x.size * x.price, 0), su = rec.filter((x) => !x.takerBuy).reduce((a, x) => a + x.size * x.price, 0);
-  const mark = (kind, d) => S.marks.push({ time: Math.floor(t), kind, dir: d, price, conf });
+  const mark = (kind, d) => S.marks.push({ time: Math.floor(t), kind, dir: d, price, conf, grade: conf > 70 ? 'A' : 'B' });
   if (S.pos && S.pos.start !== start) S.pos = null;
   let action = 'WAIT', dir = null, note = '';
+  const cand = side !== 'WAIT' && conf > 45 ? side : null; S.eCnt = cand && S.eCnt && S.eCnt.side === cand ? { side: cand, n: S.eCnt.n + 1 } : { side: cand, n: cand ? 1 : 0 };
   if (S.pos) {
     const isL = S.pos.side === 'LONG', val = kb ? (isL ? kb.yesBid : kb.noBid) : null, pHeld = isL ? pUp : 1 - pUp;
+    S.rv = pHeld < 0.45 ? (S.rv || 0) + 1 : 0;
     let why = null;
     if (left < 45) why = 'Window is about to close';
     else if (val != null && S.pos.entry != null && val - S.pos.entry >= 0.08) why = 'Take profit, contract is up ' + c100(val - S.pos.entry) + '¢';
-    else if (pHeld < 0.45) why = 'Model now favors the other side';
-    if (why) { S.sellAt = { t, dir: S.pos.side, note: why }; mark('SELL', S.pos.side); S.pos = null; }
+    else if (S.rv >= 3) why = 'Model now favors the other side';
+    if (why) { S.sellAt = { t, dir: S.pos.side, note: why }; mark('SELL', S.pos.side); S.pos = null; S.rv = 0; }
     else { action = t - S.pos.t < 30 ? 'BUY' : 'HOLD'; dir = S.pos.side;
-      note = S.pos.entry != null && val != null ? 'Entry ' + c100(S.pos.entry) + '¢, now ' + c100(val) + '¢ (' + (val >= S.pos.entry ? '+' : '') + c100(val - S.pos.entry) + '¢)' : 'Model sees ' + nm(dir); }
+      note = (action === 'BUY' ? 'Grade ' + S.pos.grade + ' call, ' + S.pos.conf + '% confidence. ' : '') + (S.pos.entry != null && val != null ? 'Entry ' + c100(S.pos.entry) + '¢, now ' + c100(val) + '¢ (' + (val >= S.pos.entry ? '+' : '') + c100(val - S.pos.entry) + '¢)' : 'Model sees ' + nm(dir)); }
   }
   if (!S.pos && action === 'WAIT') {
     if (S.sellAt && t - S.sellAt.t < 30) { action = 'SELL'; dir = S.sellAt.dir; note = 'Close your ' + nm(dir) + ' position. ' + S.sellAt.note; }
-    else if (side !== 'WAIT') { S.pos = { side, start, t, entry: kb ? (side === 'LONG' ? kb.yesAsk : kb.noAsk) : null }; action = 'BUY'; dir = side; mark('BUY', side);
-      note = 'Model sees ' + nm(side) + (S.pos.entry != null ? '. Entry about ' + c100(S.pos.entry) + '¢' : ''); }
+    else if (S.eCnt.n >= 3) { S.pos = { side, start, t, grade: conf > 70 ? 'A' : 'B', conf, entry: kb ? (side === 'LONG' ? kb.yesAsk : kb.noAsk) : null }; action = 'BUY'; dir = side; S.rv = 0; mark('BUY', side); if (!S.log.find((x) => x.start === start)) S.log.push({ start, side, conf, grade: S.pos.grade, open, entry: price });
+      note = 'Grade ' + S.pos.grade + ' call, ' + conf + '% confidence. Model sees ' + nm(side) + (S.pos.entry != null ? '. Entry about ' + c100(S.pos.entry) + '¢' : ''); }
   }
-  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : 'No clear edge right now';
+  if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
   S.marks = S.marks.slice(-150);
-  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
   
-  const w = S.log.find((x) => x.start === start); if (!w && side !== 'WAIT') S.log.push({ start, side, conf, open, entry: price });
+  const w = S.log.find((x) => x.start === start); 
   for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
   S.log = S.log.slice(-50);
 }
-setInterval(pollTrades, 2000); setInterval(pollSlow, 5000); setInterval(computeSignal, 10000);
+const guard = (fn) => { let b = false; return async () => { if (b) return; b = true; try { await fn(); } finally { b = false; } }; };
+setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
 pollTrades().then(pollSlow).then(computeSignal);
 http.createServer((q, r) => {
-  if (q.url.startsWith('/api/state')) { r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: candles15s(), c1: S.c1, c5: S.c5, zones: { c15: findZones(candles15s(), 2), c1: S.zones.c1 || E0, c5: S.zones.c5 || E0 }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
+  if (q.url.startsWith('/api/state')) { const full = q.url.includes('full=1'), cut = (a) => (full ? a : a.slice(-3)); r.writeHead(200, { 'Content-Type': 'application/json' });
+    return r.end(JSON.stringify({ now: now(), c15: cut(candles15s()), c1: cut(S.c1), c5: cut(S.c5), zones: { c15: findZones(candles15s(), 2), c1: S.zones.c1 || E0, c5: S.zones.c5 || E0 }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
   r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));
