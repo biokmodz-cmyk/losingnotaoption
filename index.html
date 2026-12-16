@@ -3,78 +3,83 @@
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#0a0d12;--card:#10141b;--line:#1e2430;--tx:#c9d1de;--mut:#6b7689;--up:#2ebd85;--dn:#f6465d;--amb:#e0a526;--acc:#5b8def}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-header{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--card)}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+header{flex:none;display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--card)}
 h1{font-size:13px;margin:0;font-weight:600;letter-spacing:.16em;text-transform:uppercase}h1 span{color:var(--mut);font-weight:400}
-#px{font:600 15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-main{display:grid;grid-template-columns:1fr 350px;gap:10px;padding:10px 12px}@media(max-width:900px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:14px;margin-bottom:10px}
-.mut{color:var(--mut)}.card>.mut:first-child,.card>b:first-child{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;margin-bottom:8px;display:block}
-.sub{color:var(--mut);font-size:11.5px;margin:8px 0 4px}
-.tabs button{background:none;border:1px solid var(--line);color:var(--mut);padding:4px 12px;border-radius:3px;cursor:pointer;margin-right:4px;font-size:12px}
-.tabs button.on{color:var(--tx);background:var(--line)}
-#chart{height:480px}.big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
-.row{display:flex;justify-content:space-between;margin:5px 0;font-variant-numeric:tabular-nums}
-.bar{height:4px;border-radius:2px;background:var(--dn);overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}
-.act{font-size:22px;font-weight:700;letter-spacing:.06em;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;background:#0c1016;color:var(--mut)}
+#px{font:600 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#evb{display:none;flex:none;padding:6px 16px;font-size:12px;border-bottom:1px solid var(--line)}#evb.w{display:block;background:#2a2108;color:var(--amb)}#evb.r{display:block;background:#2a1014;color:var(--dn)}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 290px 290px;gap:8px;padding:8px}
+.lc,.mc,.rc{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}.mc,.rc{overflow-y:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:9px 12px;flex:none}
+.chartc{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px}#chart,#tvw{flex:1;min-height:0}#tvw{display:none}
+.lbl{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--mut);margin-bottom:6px}
+.mut{color:var(--mut)}.up{color:var(--up)}.dn{color:var(--dn)}
+.sub{color:var(--mut);font-size:11px;margin:4px 0 2px}
+.tabs{margin-bottom:6px}.tabs button{background:none;border:1px solid var(--line);color:var(--mut);padding:3px 10px;border-radius:3px;cursor:pointer;margin-right:4px;font-size:11px}.tabs button.on{color:var(--tx);background:var(--line)}
+.big{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.2}#cd{font-size:30px}
+.row,.rowx{display:flex;justify-content:space-between;align-items:center;margin:3px 0;font-variant-numeric:tabular-nums}.rowx{margin:0 0 4px}
+.bar{height:4px;border-radius:2px;background:var(--dn);overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}.bar.n{background:var(--line)}
+.act{font-size:20px;font-weight:700;letter-spacing:.06em;padding:9px 12px;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;background:#0c1016;color:var(--mut)}
 .act.bu{color:var(--up);border-left-color:var(--up)}.act.bd{color:var(--dn);border-left-color:var(--dn)}.act.sl{color:var(--amb);border-left-color:var(--amb)}.act.hd{color:var(--acc);border-left-color:var(--acc)}
-.up{color:var(--up)}.dn{color:var(--dn)}.err{color:var(--amb);font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}td,th{padding:4px;text-align:left;border-bottom:1px solid var(--line)}
-.tl{position:relative;margin-top:2px}.tr{display:flex;align-items:center;height:18px}.tr label{width:92px;font-size:11px;color:var(--mut)}.tk{position:relative;flex:1;height:8px;background:#0c1016;border:1px solid var(--line);border-radius:2px}.tk i{position:absolute;top:0;bottom:0;opacity:.85}
-.nw{position:absolute;left:92px;right:0;top:0;bottom:16px;pointer-events:none}.nw div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}
-.hrs{display:flex;justify-content:space-between;margin:2px 0 0 92px;font-size:10px;color:var(--mut)}
-.note{margin-top:10px;padding:8px 10px;background:#0c1016;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.note span{color:var(--mut)}
-#evb{display:none;padding:8px 20px;font-size:12.5px;border-bottom:1px solid var(--line)}#evb.w{display:block;background:#2a2108;color:var(--amb)}#evb.r{display:block;background:#2a1014;color:var(--dn)}
+.rec{flex:1;min-height:0;display:flex;flex-direction:column}#log{flex:1;min-height:0;overflow:auto;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:tabular-nums}td{padding:3px 4px;border-bottom:1px solid var(--line)}
+#rs{background:none;border:1px solid var(--line);color:var(--mut);border-radius:3px;cursor:pointer;font-size:10.5px;padding:1px 8px}
+#sess{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.tl{position:relative}.tr{display:flex;align-items:center;height:20px}.tr label{width:84px;font-size:11px;font-weight:600}
+.tk{position:relative;flex:1;height:8px;background:#0c1016;border:1px solid var(--line);border-radius:2px}.tk i{position:absolute;top:0;bottom:0;opacity:.85}
+.nw{position:absolute;left:84px;right:0;top:0;bottom:16px;pointer-events:none}.nw div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}
+.hrs{display:flex;justify-content:space-between;margin:2px 0 0 84px;font-size:10px;color:var(--mut)}
+.note{padding:6px 9px;background:#0c1016;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.note span{color:var(--mut)}.note div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mc .card:last-child{flex:1}
+footer{flex:none;display:flex;justify-content:space-between;gap:12px;align-items:center;height:22px;padding:0 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--mut)}
+#errs{display:none;color:var(--amb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:1100px){body{height:auto;overflow:auto;display:block}main{display:block}.lc,.mc,.rc{margin-bottom:8px;overflow:visible}.chartc{display:block}#chart,#tvw{height:380px}#sess{display:block}.mc,.rc{display:block}.card{margin-bottom:8px}}
 </style></head><body>
-<header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
+<header><h1>losing<span>not</span>aoption</h1><div id="px">connecting…</div></header>
 <div id="evb"></div>
-<main><div>
- <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button><button data-t="tv">TradingView</button></div><div id="chart"></div><div id="tvw" style="display:none;height:480px"></div>
-  <div class="mut" style="margin-top:6px">Arrows mark entries with confidence: A = over 70%, B = over 45% (weaker calls are not shown). Amber dot = SELL. Dashed red = nearest supply line (resistance), dashed green = nearest demand line (support), from swing highs/lows on the timeframe you're viewing (15s ones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. Candles use the median price of Coinbase, Kraken, Bitstamp and Gemini; 15s candles start empty and build up after the server starts, and older 1m/5m history comes from Coinbase. The TradingView tab shows TradingView's own chart, without our arrows or target line.</div></div>
- <div class="card" id="sess"><div class="mut">24-HOUR SESSION TIMELINE · YOUR LOCAL TIME</div><div id="tl"></div><div class="note" id="notes"></div>
-  <div class="note" id="evnote" style="margin-top:6px"></div></div>
- <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
-</div><div>
- <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
-  <div class="row"><span class="mut">Kalshi target</span><span id="open">-</span></div><div class="row"><span class="mut">Vs target</span><span id="vs">-</span></div></div>
- <div class="card"><div class="mut">ACTION · LIVE</div><div id="side" class="act">WAIT</div><div class="sub" id="sub">Waiting for data</div>
-  <div class="row" style="margin-top:12px"><span class="mut">FLIP RISK</span><b id="flip">-</b></div><div class="bar" style="background:var(--line)"><i id="fbar" style="width:0;background:var(--amb)"></i></div>
-  <div class="sub" style="margin:4px 0 0">Chance BTC crosses back over the Kalshi target before this window closes.</div>
-  <div class="row"><span class="mut">Confidence</span><span id="conf">-</span></div><div class="bar"><i id="confbar" style="width:0"></i></div>
-  <div class="row"><span class="mut">Model P(up)</span><span id="pup">-</span></div><div class="row"><span class="mut">Market P(up) Kalshi</span><span id="mk">-</span></div><div class="row"><span class="mut">Model edge</span><span id="edge">-</span></div>
-  <div class="mut" id="why" style="margin-top:6px;font-size:12px"></div></div>
- <div class="card"><div class="mut">CHART CONFLUENCE</div>
+<main>
+<section class="lc">
+ <div class="card chartc"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button><button data-t="tv">TradingView</button></div><div id="chart"></div><div id="tvw"></div></div>
+ <div class="card" id="sess"><div><div class="lbl">24-hour sessions · your local time</div><div id="tl"></div></div><div><div class="note" id="sstat"></div><div class="note" id="evnote" style="margin-top:6px"></div></div></div>
+</section>
+<section class="mc">
+ <div class="card"><div class="lbl">15-min window</div>
+  <div class="rowx"><div class="big" id="cd">--:--</div><div style="text-align:right"><span class="mut">Kalshi target</span><br><b id="open">-</b></div></div>
+  <div class="bar n"><i id="prog" style="width:0;background:var(--acc)"></i></div>
+  <div class="row"><span class="mut">Vs target</span><b id="vs">-</b></div></div>
+ <div class="card"><div class="lbl">Action · live</div><div id="side" class="act">WAIT</div><div class="sub" id="sub">Waiting for data</div>
+  <div class="row" title="Chance BTC crosses back over the Kalshi target before the window closes"><span class="mut">Flip risk</span><b id="flip">-</b></div><div class="bar n"><i id="fbar" style="width:0;background:var(--amb)"></i></div>
+  <div class="row"><span class="mut">Confidence</span><b id="conf">-</b></div><div class="bar n"><i id="confbar" style="width:0;background:var(--acc)"></i></div>
+  <div class="row"><span class="mut">P(up) model · Kalshi</span><b><span id="pup">-</span> · <span id="mk">-</span></b></div>
+  <div class="row"><span class="mut">Edge vs Kalshi</span><b id="edge">-</b></div><div id="why" style="display:none"></div></div>
+ <div class="card"><div class="lbl">Market lean</div><div class="tabs" id="src"><button data-s="k" class="on">Kalshi</button><button data-s="p">Polymarket</button></div>
+  <div class="rowx"><div class="big" id="lean">-</div><div><b class="up" id="lu">UP -</b> &nbsp;<b class="dn" id="ld">DOWN -</b></div></div>
+  <div class="bar"><i id="lb" style="width:50%"></i></div><div class="sub" id="lnote"></div>
+  <div class="row"><span class="mut">Kalshi YES bid / ask</span><b id="k">-</b></div><div class="row"><span class="mut">Polymarket Up / Down</span><b id="p">-</b></div></div>
+</section>
+<section class="rc">
+ <div class="card"><div class="lbl">Chart confluence</div>
   <div class="row"><span>1m trend (EMA 9/21)</span><b id="c1t">-</b></div><div class="row"><span>15s trend (EMA 9/21)</span><b id="c15t">-</b></div>
-  <div class="row"><span>RSI (14, 1m)</span><b id="crsi">-</b></div><div class="row"><span>Checks agreeing with call</span><b id="cscore">-</b></div>
-  <div class="sub" id="cpx"></div></div>
- <div class="card"><div class="mut">MARKET CHARACTER</div><div class="big" id="chop">-</div>
-  <div class="row"><span class="mut">Efficiency, last 15 min</span><b id="er">-</b></div><div class="bar" style="background:var(--line)"><i id="erb" style="width:0;background:var(--mut)"></i></div>
-  <div class="sub" id="chopn"></div></div>
- <div class="card"><div class="mut">MARKET LEAN (where traders expect this window to end)</div>
-  <div class="tabs" id="src" style="margin:6px 0"><button data-s="k" class="on">Kalshi</button><button data-s="p">Polymarket</button></div>
-  <div class="big" id="lean">-</div><div class="row"><b class="up" id="lu">UP -</b><b class="dn" id="ld">DOWN -</b></div><div class="bar"><i id="lb" style="width:50%"></i></div>
-  <div class="mut" id="lnote" style="font-size:12px;margin-top:6px"></div></div>
- <div class="card"><div class="mut">TRACK RECORD (15-min calls)</div><div class="big" id="pct">-</div>
-  <div class="row"><b class="up" id="w">0 W</b><b class="dn" id="l">0 L</b><span class="mut" id="n">0 calls</span></div><div class="bar"><i id="pb" style="width:0"></i></div>
-  <div class="sub" id="gr" style="margin:6px 0 0"></div>
-  <div class="row"><span class="mut" id="today"></span><button id="rs" style="background:none;border:1px solid var(--line);color:var(--mut);border-radius:5px;cursor:pointer">Reset</button></div>
-  <div class="mut" style="font-size:11px">A WIN means the first LONG/SHORT call in a 15-min window matched where BTC finished vs its open. Saved in this browser.</div></div>
- <div class="card"><div class="mut">BUY / SELL PRESSURE · COINBASE BTC-USD</div>
-  <div class="sub">Market orders, last 60 seconds</div>
+  <div class="row"><span>RSI (14, 1m)</span><b id="crsi">-</b></div><div class="row"><span>Checks agreeing</span><b id="cscore">-</b></div><div class="sub" id="cpx" style="font-size:10px"></div></div>
+ <div class="card"><div class="lbl">Market character</div><div class="rowx"><div class="big" id="chop">-</div><b id="er">-</b></div>
+  <div class="bar n"><i id="erb" style="width:0;background:var(--mut)"></i></div><div id="chopn" style="display:none"></div></div>
+ <div class="card"><div class="lbl">Buy / sell pressure · 60s</div>
   <div class="row"><b class="up" id="bu">Buyers -</b><b class="dn" id="su">Sellers -</b></div><div class="bar"><i id="flb" style="width:50%"></i></div><div class="sub" id="btc"></div>
-  <div class="sub">Resting orders within 0.5% of price</div>
-  <div class="row"><b class="up" id="bd">Bids -</b><b class="dn" id="ad">Asks -</b></div><div class="bar"><i id="obb" style="width:50%"></i></div></div>
- <div class="card"><div class="mut">LIVE MARKET ODDS</div>
-  <div class="row"><span>Kalshi YES (bid/ask)</span><span id="k">-</span></div><div class="row"><span>Polymarket Up / Down</span><span id="p">-</span></div></div>
- <div class="card err" id="errs"></div>
- <div class="mut" style="font-size:11px">Model estimates, not facts or financial advice. Short-term BTC is close to random and fees apply. Never risk money you can't lose.</div>
-</div></main>
+  <div class="row" title="Resting orders within 0.5% of price"><b class="up" id="bd">Bids -</b><b class="dn" id="ad">Asks -</b></div><div class="bar"><i id="obb" style="width:50%"></i></div></div>
+ <div class="card rec"><div class="lbl">Track record</div>
+  <div class="rowx"><div class="big" id="pct">-</div><div><b class="up" id="w">0 W</b> &nbsp;<b class="dn" id="l">0 L</b> &nbsp;<span class="mut" id="n">0 calls</span></div></div>
+  <div class="bar"><i id="pb" style="width:0"></i></div>
+  <div class="row"><span class="mut" id="gr"></span></div><div class="row"><span class="mut" id="today"></span><button id="rs">Reset</button></div>
+  <div id="log" class="mut">No calls yet.</div></div>
+</section>
+</main>
+<footer><span id="errs"></span><span style="margin-left:auto">Model estimates, not financial advice.</span></footer>
 <script>
 let tf='c1',TGT=null,lines=[],$=(i)=>document.getElementById(i),D=null,f=(n,d=2)=>n==null?'-':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#10141b'},textColor:'#6b7689'},grid:{vertLines:{color:'#1a2029'},horzLines:{color:'#1a2029'}},timeScale:{timeVisible:true,secondsVisible:true},rightPriceScale:{borderColor:'#1e2430'}});
 const cs=chart.addCandlestickSeries({upColor:'#2ebd85',downColor:'#f6465d',borderVisible:false,wickUpColor:'#2ebd85',wickDownColor:'#f6465d'});
 cs.applyOptions({autoscaleInfoProvider:o=>{const r=o();if(r&&TGT){r.priceRange.minValue=Math.min(r.priceRange.minValue,TGT);r.priceRange.maxValue=Math.max(r.priceRange.maxValue,TGT)}return r}});
-new ResizeObserver(()=>chart.applyOptions({width:$('chart').clientWidth})).observe($('chart'));
+new ResizeObserver(()=>{const c=$('chart');if(c.clientWidth)chart.applyOptions({width:c.clientWidth,height:c.clientHeight})}).observe($('chart'));
 $('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));const tv=tf=='tv';$('chart').style.display=tv?'none':'block';$('tvw').style.display=tv?'block':'none';if(tv)initTV();else draw(true)};
 function draw(fit){if(!D||tf=='tv')return;const d=D[tf]||[];cs.setData(d.map(({time,open,high,low,close})=>({time,open,high,low,close})));
  lines.forEach(l=>cs.removePriceLine(l));lines=[];const L=(p,c,t)=>lines.push(cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t}));
@@ -94,35 +99,35 @@ const SESS=[{n:'New York',z:'America/New_York',o:[9,30],c:[16,0],col:'#2ebd85'},
 const zOff=(z,t)=>{const p=new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(t)).reduce((a,x)=>(a[x.type]=+x.value,a),{});return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(t/1000)*1000};
 const zAt=(z,y,m,d,h,mi)=>{const g=Date.UTC(y,m,d,h,mi);return g-zOff(z,g-zOff(z,g))};
 function sessIv(s,mid){const p=new Intl.DateTimeFormat('en-US',{timeZone:s.z,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(mid)).reduce((a,x)=>(a[x.type]=+x.value,a),{});const out=[];for(let k=-1;k<=4;k++){const dt=new Date(Date.UTC(p.year,p.month-1,p.day+k)),w=dt.getUTCDay();if(w==0||w==6)continue;const y=dt.getUTCFullYear(),m=dt.getUTCMonth(),d=dt.getUTCDate();out.push([zAt(s.z,y,m,d,s.o[0],s.o[1]),zAt(s.z,y,m,d,s.c[0],s.c[1])])}return out}
-function renderSessions(){const now=Date.now(),dn=new Date(),mid=new Date(dn.getFullYear(),dn.getMonth(),dn.getDate()).getTime(),DAY=864e5,tm=(t)=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),dur=(ms)=>{const m=Math.round(ms/6e4);return (m>=60?Math.floor(m/60)+'h ':'')+(m%60)+'m'};let rows='',notes='';
+function renderSessions(){const now=Date.now(),dn=new Date(),mid=new Date(dn.getFullYear(),dn.getMonth(),dn.getDate()).getTime(),DAY=864e5,tm=(t)=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),dur=(ms)=>{const m=Math.round(ms/6e4);return (m>=60?Math.floor(m/60)+'h ':'')+(m%60)+'m'};let rows='',stat='';
  for(const s of SESS){const iv=sessIv(s,mid);let seg='';for(const [a,b] of iv){const x=Math.max(a,mid),y=Math.min(b,mid+DAY);if(y>x)seg+='<i style="left:'+(x-mid)/DAY*100+'%;width:'+(y-x)/DAY*100+'%;background:'+s.col+'"></i>'}
-  rows+='<div class="tr"><label>'+s.n+'</label><div class="tk">'+seg+'</div></div>';const cur=iv.find(([a,b])=>now>=a&&now<b),nx=iv.find(([a])=>a>now),nm='<b style="color:'+s.col+'">'+s.n+'</b> ';
-  notes+='<div>'+nm+(cur?'<b class="up">OPEN</b> <span>closes in '+dur(cur[1]-now)+' · '+tm(cur[0])+' to '+tm(cur[1])+'</span>':'<b class="mut">CLOSED</b> <span>'+(nx?'opens in '+dur(nx[0]-now)+' · '+new Date(nx[0]).toLocaleDateString([],{weekday:'short'})+' '+tm(nx[0]):'')+'</span>')+'</div>'}
- $('tl').innerHTML='<div class="tl">'+rows+'<div class="nw"><div style="left:'+(now-mid)/DAY*100+'%"></div></div><div class="hrs">'+['12a','3a','6a','9a','12p','3p','6p','9p','12a'].map(x=>'<span>'+x+'</span>').join('')+'</div></div>';
- $('notes').innerHTML=notes+'<div style="margin-top:4px"><span>Stock-market hours, weekdays, in your local time ('+Intl.DateTimeFormat().resolvedOptions().timeZone+'). Holidays not included. White line = now.</span></div>'}
+  const cur=iv.find(([a,b])=>now>=a&&now<b),nx=iv.find(([a])=>a>now);
+  rows+='<div class="tr"><label style="color:'+s.col+'">'+s.n+'</label><div class="tk">'+seg+'</div></div>';
+  stat+='<div><b style="color:'+s.col+'">'+s.n.replace('Asia (Tokyo)','Tokyo')+'</b> '+(cur?'<b class="up">OPEN</b> <span>closes '+tm(cur[1])+' · '+dur(cur[1]-now)+'</span>':'<b class="mut">CLOSED</b> <span>'+(nx?'opens '+new Date(nx[0]).toLocaleDateString([],{weekday:'short'})+' '+tm(nx[0])+' · '+dur(nx[0]-now):'')+'</span>')+'</div>'}
+ $('tl').innerHTML='<div class="tl">'+rows+'<div class="nw"><div style="left:'+(now-mid)/DAY*100+'%"></div></div><div class="hrs">'+['12a','3a','6a','9a','12p','3p','6p','9p','12a'].map(x=>'<span>'+x+'</span>').join('')+'</div></div>';$('sstat').innerHTML=stat}
 const fmtDur=(ms)=>{const m=Math.round(ms/6e4);return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m'};
 function renderEvents(){const ev=D.events||[],n=Date.now()/1000,b=$('evb'),tm=(t)=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),dy=(t)=>new Date(t*1000).toLocaleDateString([],{weekday:'short'}),bad=D.errors&&D.errors.events;
  const rec=ev.find(e=>e.time<=n&&n-e.time<900),soon=ev.find(e=>e.time>n&&e.time-n<1800);
  if(rec){b.className='r';b.textContent='JUST RELEASED ('+Math.round((n-rec.time)/60)+' min ago): '+rec.title+' (US). Prices can jump or reverse suddenly, so model calls are less reliable right now.'}
  else if(soon){b.className='w';b.textContent='HIGH-IMPACT EVENT IN '+Math.max(1,Math.round((soon.time-n)/60))+' MIN: '+soon.title+' (US). Expect sudden jumps. Model calls are less reliable around news.'}
  else b.className='';
- const up=ev.filter(e=>e.time>n).slice(0,3);
- $('evnote').innerHTML='<span>US HIGH-IMPACT EVENTS · '+(bad&&!ev.length?'calendar unavailable right now':'this week')+'</span>'+(up.length?up.map(e=>'<div>'+dy(e.time)+' '+tm(e.time)+' · '+e.title+' <span>in '+fmtDur((e.time-n)*1000)+'</span></div>').join(''):'<div><span>'+(bad&&!ev.length?'Could not load the calendar.':'None left this week.')+'</span></div>')}
+ const up=ev.filter(e=>e.time>n).slice(0,2);
+ $('evnote').innerHTML='<div><span>US HIGH-IMPACT EVENTS'+(bad&&!ev.length?' · unavailable':'')+'</span></div>'+(up.length?up.map(e=>'<div><span>in '+fmtDur((e.time-n)*1000)+'</span> · '+dy(e.time)+' '+tm(e.time)+' · '+e.title+'</div>').join(''):'<div><span>'+(bad&&!ev.length?'Could not load the calendar.':'None left this week.')+'</span></div>')}
 let H={c15:[],c1:[],c5:[]},lastFull=0;
 let SRC='k';$('src').onclick=(e)=>{if(!e.target.dataset.s||!D)return;SRC=e.target.dataset.s;[...$('src').children].forEach(b=>b.classList.toggle('on',b===e.target));lean()};
 function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let up=null;if(SRC=='k'&&k)up=(k.yesBid+k.yesAsk)/2;else if(SRC=='p'&&p)up=p.up;
  if(up==null){$('lean').textContent='n/a';$('lean').className='big mut';$('lu').textContent='UP -';$('ld').textContent='DOWN -';$('lnote').textContent=nm+' data unavailable right now.';return}
  const u=up*100,L=u>=55?'UP':u<=45?'DOWN':'TOSS-UP',g=D.signal;$('lean').textContent=L=='TOSS-UP'?'TOSS-UP':'LEANS '+L;$('lean').className='big '+(L=='UP'?'up':L=='DOWN'?'dn':'mut');
  $('lu').textContent='UP '+f(u,1)+'%';$('ld').textContent='DOWN '+f(100-u,1)+'%';$('lb').style.width=u+'%';
- $('lnote').textContent=(L=='TOSS-UP'?'No strong lean. ':g&&g.side!='WAIT'?((g.side=='LONG')==(L=='UP')?'Our model agrees with the market. ':'Our model disagrees with the market. '):'')+'Odds show what traders are paying, not a guarantee.'}
+ $('lnote').textContent=(L=='TOSS-UP'?'No strong lean. ':g&&g.side!='WAIT'?((g.side=='LONG')==(L=='UP')?'Our model agrees with the market. ':'Our model disagrees with the market. '):'')}
 async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=await (await fetch('/api/state'+(full?'?full=1':''))).json();if(full){lastFull=Date.now();H={c15:j.c15,c1:j.c1,c5:j.c5}}else for(const k of['c15','c1','c5'])for(const c of j[k]){const a=H[k],l=a[a.length-1];if(l&&l.time===c.time)a[a.length-1]=c;else if(!l||c.time>l.time)a.push(c)}j.c15=H.c15;j.c1=H.c1;j.c5=H.c5;D=j}catch(e){$('px').textContent='server unreachable';return}
  draw(false);track();lean();renderEvents();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
- const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
+ const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('  ·  ');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
  $('px').textContent='BTC $'+f(s.price)+' (multi-exchange)';const T=D.kalshi&&D.kalshi.strike;$('open').textContent=T?'$'+f(T):'n/a';const d=T?s.price-T:null;$('vs').innerHTML=d==null?'-':'<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+(d>=0?' (UP side)':' (DOWN side)')+'</span>';
  const a=s.action,dr=s.dir=='LONG'?'UP':'DOWN';$('side').textContent=a=='SELL'||a=='WAIT'?a:a+' '+dr;$('side').className='act '+({BUY:s.dir=='LONG'?'bu':'bd',SELL:'sl',HOLD:'hd'}[a]||'');$('sub').textContent=s.note;$('flip').textContent=f(s.flip*100,0)+'% · '+(s.flip<.25?'Low':s.flip<.5?'Moderate':'High');$('fbar').style.width=(s.flip*100)+'%';
  const ch=s.chart||{},ar=(v)=>v==null?'-':v>0?'UP':v<0?'DOWN':'FLAT',cl=(v)=>v>0?'up':v<0?'dn':'';$('c1t').textContent=ar(ch.t1);$('c1t').className=cl(ch.t1);$('c15t').textContent=ar(ch.t15);$('c15t').className=cl(ch.t15);$('crsi').textContent=ch.rsi==null?'-':f(ch.rsi,0);$('cscore').textContent=s.side=='WAIT'?'-':ch.score+' of 3';
- const px=D.px||{};$('cpx').textContent='Price = median of '+Object.keys(px).length+' exchanges: '+Object.entries(px).map(([k,v])=>k+' $'+f(v.price,0)).join(' · ');
+ const px=D.px||{};$('cpx').textContent='Median of '+Object.keys(px).length+' exchanges: '+Object.entries(px).map(([k,v])=>k+' $'+f(v.price,0)).join(' · ');
  const ratio=s.er;if(ratio==null){$('chop').textContent='-';$('chop').style.color='';$('er').textContent='-';$('erb').style.width='0';$('chopn').textContent='Needs about 15 minutes of data.'}else{const q=ratio>=.35?['TRENDING','var(--up)','Price is moving mostly one way, so calls tend to hold up better.']:ratio>=.15?['MIXED','var(--amb)','Some direction with some back and forth.']:['CHOPPY','var(--dn)','Price is zig-zagging and may cross the target repeatedly, so calls are less reliable.'];$('chop').textContent=q[0];$('chop').style.color=q[1];$('er').textContent=f(ratio*100,0)+'%';$('erb').style.width=Math.min(ratio/.6,1)*100+'%';$('erb').style.background=q[1];$('chopn').textContent=q[2]}$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
  $('pup').textContent=f(s.pUp*100,1)+'%';$('mk').textContent=s.mktUp==null?'-':f(s.mktUp*100,1)+'%';$('edge').textContent=s.edge==null?'-':(s.edge>0?'+':'')+f(s.edge*100,1)+' pts';
  $('why').textContent=s.left<45?'Under 45s left: no new calls.':s.conf<20?'Low confidence: the model sees no clear edge.':'Based on distance from open vs. volatility, trade flow, book imbalance and momentum.';
@@ -130,6 +135,6 @@ async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=a
  const bd=s.bidUsd||0,ad=s.askUsd||0,ob=(bd+ad)?bd/(bd+ad)*100:50;$('bd').textContent='Bids '+$$(bd);$('ad').textContent='Asks '+$$(ad);$('obb').style.width=ob+'%';
  const k=D.kalshi,p=D.poly;$('k').textContent=k?f(k.yesBid*100,0)+'¢ / '+f(k.yesAsk*100,0)+'¢':'n/a';$('p').textContent=p?f(p.up*100,1)+'¢ / '+f(p.down*100,1)+'¢':'n/a';
  const g=D.log.filter(x=>x.result),w=g.filter(x=>x.result=='WIN').length;
- $('log').innerHTML=(g.length?'<p>Record: '+w+'/'+g.length+' ('+f(w/g.length*100,0)+'%)</p>':'')+'<table>'+D.log.slice().reverse().map(x=>'<tr><td>'+new Date(x.start*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</td><td class="'+(x.side=='LONG'?'up':'dn')+'">'+(x.side=='LONG'?'UP':'DOWN')+'</td><td>'+x.conf+'%</td><td class="'+(x.result=='WIN'?'up':x.result?'dn':'')+'">'+(x.result||'pending')+'</td></tr>').join('')+'</table>'}
+ $('log').innerHTML='<table>'+D.log.slice().reverse().map(x=>'<tr><td>'+new Date(x.start*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</td><td class="'+(x.side=='LONG'?'up':'dn')+'">'+(x.side=='LONG'?'UP':'DOWN')+'</td><td>'+x.conf+'%</td><td class="'+(x.result=='WIN'?'up':x.result?'dn':'')+'">'+(x.result||'pending')+'</td></tr>').join('')+'</table>'}
 renderSessions();setInterval(renderSessions,30000);tick().then(()=>draw(true));setInterval(tick,1000);
 </script></body></html>
