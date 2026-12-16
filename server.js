@@ -2,7 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
 const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
-const S = { px: {}, samples: [], comp: null, trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
+const S = { events: [], px: {}, samples: [], comp: null, trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
 const E0 = { supply: [], demand: [] }, WIN = 900, now = () => Date.now() / 1000;
 const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
 const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
@@ -74,6 +74,18 @@ function chartCandles(sec) { // candles from composite samples; 1m/5m history be
   const first = S.samples.length ? Math.ceil(S.samples[0].time / sec) * sec : Infinity;
   return (sec === 60 ? S.c1 : S.c5).filter((c) => c.time < first).concat(live.filter((c) => c.time >= first));
 }
+// ---- economic calendar: this week's high-impact US events (Forex Factory public feed) ----
+async function pollEvents() {
+  try {
+    const d = await j('https://nfs.faireconomy.media/ff_calendar_thisweek.json');
+    if (!Array.isArray(d)) throw new Error('unexpected calendar format');
+    S.events = d.filter((e) => e.country === 'USD' && String(e.impact).toLowerCase() === 'high' && !isNaN(Date.parse(e.date)))
+      .map((e) => ({ title: e.title, time: Date.parse(e.date) / 1000, forecast: e.forecast || null, previous: e.previous || null })).sort((a, b) => a.time - b.time);
+    S.errors.events = null;
+  } catch (e) { S.errors.events = e.message; }
+}
+// ---- market character: Kaufman efficiency ratio (net move / total path). ~0.2 is a random walk at 15 bars ----
+const eff = (c, n) => { const a = c.slice(-(n + 1)).map((x) => x.close); if (a.length < n + 1) return null; let p = 0; for (let i = 1; i < a.length; i++) p += Math.abs(a[i] - a[i - 1]); return p ? Math.abs(a[a.length - 1] - a[0]) / p : 0; };
 // ---- TradingView-style indicators ----
 const ema = (a, n) => { const k = 2 / (n + 1); let e = a[0]; for (let i = 1; i < a.length; i++) e = a[i] * k + e * (1 - k); return e; };
 const trend = (c) => (c.length >= 22 ? Math.sign(ema(c.map((x) => x.close), 9) - ema(c.map((x) => x.close), 21)) : null);
@@ -124,17 +136,17 @@ function computeSignal() { // runs every second
   }
   if (action === 'WAIT') note = left < 45 ? 'Too close to the window end for a new entry' : side !== 'WAIT' && conf > 45 && !confl ? 'Chart checks disagree (' + score + ' of 3), no call' : S.eCnt.n > 0 ? 'Confirming ' + nm(side) + ' signal...' : side !== 'WAIT' ? 'Leaning ' + nm(side) + ' but only ' + conf + '% confidence (needs over 45%)' : 'No clear edge right now';
   S.marks = S.marks.slice(-150);
-  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, chart: { t1, t15, rsi: rs, score }, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
+  S.signal = { side, action, dir, note, pUp, conf, price, open, left, flow, imb, bidV, askV, buyVol: bv, sellVol: sv, buyUsd: bu, sellUsd: su, bidUsd: bidU, askUsd: askU, mom, er: eff(m1, 15), chart: { t1, t15, rsi: rs, score }, flip: Math.min(1, 2 * (1 - cdf(Math.abs(z)))), mktUp: mkt, edge: mkt != null ? pUp - mkt : null, t };
   
   const w = S.log.find((x) => x.start === start); 
   for (const x of S.log) if (!x.result && t > x.start + WIN && S.c1.length) { const e = S.c1.find((c) => c.time === x.start + WIN - 60); if (e) { x.close = e.close; x.result = (e.close >= x.open ? 'LONG' : 'SHORT') === x.side ? 'WIN' : 'LOSS'; } }
   S.log = S.log.slice(-50);
 }
 const guard = (fn) => { let b = false; return async () => { if (b) return; b = true; try { await fn(); } finally { b = false; } }; };
-setInterval(guard(pollTickers), 1000); setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
+setInterval(guard(pollEvents), 30 * 60 * 1000); pollEvents(); setInterval(guard(pollTickers), 1000); setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
 pollTickers(); pollTrades().then(pollSlow).then(computeSignal);
 http.createServer((q, r) => {
   if (q.url.startsWith('/api/state')) { const full = q.url.includes('full=1'), cut = (a) => (full ? a : a.slice(-3)), A15 = chartCandles(15), A1 = chartCandles(60), A5 = chartCandles(300); r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: cut(A15), c1: cut(A1), c5: cut(A5), px: S.px, zones: { c15: findZones(A15, 2), c1: findZones(A1, 3), c5: findZones(A5, 3) }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
+    return r.end(JSON.stringify({ now: now(), c15: cut(A15), c1: cut(A1), c5: cut(A5), px: S.px, events: S.events, zones: { c15: findZones(A15, 2), c1: findZones(A1, 3), c5: findZones(A5, 3) }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
   r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));

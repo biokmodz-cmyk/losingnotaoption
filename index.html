@@ -24,12 +24,15 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
 .nw{position:absolute;left:92px;right:0;top:0;bottom:16px;pointer-events:none}.nw div{position:absolute;top:0;bottom:0;width:1px;background:var(--tx)}
 .hrs{display:flex;justify-content:space-between;margin:2px 0 0 92px;font-size:10px;color:var(--mut)}
 .note{margin-top:10px;padding:8px 10px;background:#0c1016;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.note span{color:var(--mut)}
+#evb{display:none;padding:8px 20px;font-size:12.5px;border-bottom:1px solid var(--line)}#evb.w{display:block;background:#2a2108;color:var(--amb)}#evb.r{display:block;background:#2a1014;color:var(--dn)}
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div class="mut" id="px">connecting…</div></header>
+<div id="evb"></div>
 <main><div>
  <div class="card"><div class="tabs" id="tabs"><button data-t="c15">15s</button><button data-t="c1" class="on">1m</button><button data-t="c5">5m</button><button data-t="tv">TradingView</button></div><div id="chart"></div><div id="tvw" style="display:none;height:480px"></div>
   <div class="mut" style="margin-top:6px">Arrows mark entries with confidence: A = over 70%, B = over 45% (weaker calls are not shown). Amber dot = SELL. Dashed red = nearest supply line (resistance), dashed green = nearest demand line (support), from swing highs/lows on the timeframe you're viewing (15s ones fill in as live data builds). Yellow line = Kalshi's target price: BTC above it = UP wins, below = DOWN wins. Candles use the median price of Coinbase, Kraken, Bitstamp and Gemini; 15s candles start empty and build up after the server starts, and older 1m/5m history comes from Coinbase. The TradingView tab shows TradingView's own chart, without our arrows or target line.</div></div>
- <div class="card" id="sess"><div class="mut">24-HOUR SESSION TIMELINE · YOUR LOCAL TIME</div><div id="tl"></div><div class="note" id="notes"></div></div>
+ <div class="card" id="sess"><div class="mut">24-HOUR SESSION TIMELINE · YOUR LOCAL TIME</div><div id="tl"></div><div class="note" id="notes"></div>
+  <div class="note" id="evnote" style="margin-top:6px"></div></div>
  <div class="card"><b>Last 50 calls (resets if the server restarts)</b><div id="log" class="mut">No calls yet.</div></div>
 </div><div>
  <div class="card"><div class="mut">15-MIN WINDOW</div><div class="big" id="cd">--:--</div><div class="bar"><i id="prog" style="width:0"></i></div>
@@ -44,6 +47,9 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
   <div class="row"><span>1m trend (EMA 9/21)</span><b id="c1t">-</b></div><div class="row"><span>15s trend (EMA 9/21)</span><b id="c15t">-</b></div>
   <div class="row"><span>RSI (14, 1m)</span><b id="crsi">-</b></div><div class="row"><span>Checks agreeing with call</span><b id="cscore">-</b></div>
   <div class="sub" id="cpx"></div></div>
+ <div class="card"><div class="mut">MARKET CHARACTER</div><div class="big" id="chop">-</div>
+  <div class="row"><span class="mut">Efficiency, last 15 min</span><b id="er">-</b></div><div class="bar" style="background:var(--line)"><i id="erb" style="width:0;background:var(--mut)"></i></div>
+  <div class="sub" id="chopn"></div></div>
  <div class="card"><div class="mut">MARKET LEAN (where traders expect this window to end)</div>
   <div class="tabs" id="src" style="margin:6px 0"><button data-s="k" class="on">Kalshi</button><button data-s="p">Polymarket</button></div>
   <div class="big" id="lean">-</div><div class="row"><b class="up" id="lu">UP -</b><b class="dn" id="ld">DOWN -</b></div><div class="bar"><i id="lb" style="width:50%"></i></div>
@@ -94,6 +100,14 @@ function renderSessions(){const now=Date.now(),dn=new Date(),mid=new Date(dn.get
   notes+='<div>'+nm+(cur?'<b class="up">OPEN</b> <span>closes in '+dur(cur[1]-now)+' · '+tm(cur[0])+' to '+tm(cur[1])+'</span>':'<b class="mut">CLOSED</b> <span>'+(nx?'opens in '+dur(nx[0]-now)+' · '+new Date(nx[0]).toLocaleDateString([],{weekday:'short'})+' '+tm(nx[0]):'')+'</span>')+'</div>'}
  $('tl').innerHTML='<div class="tl">'+rows+'<div class="nw"><div style="left:'+(now-mid)/DAY*100+'%"></div></div><div class="hrs">'+['12a','3a','6a','9a','12p','3p','6p','9p','12a'].map(x=>'<span>'+x+'</span>').join('')+'</div></div>';
  $('notes').innerHTML=notes+'<div style="margin-top:4px"><span>Stock-market hours, weekdays, in your local time ('+Intl.DateTimeFormat().resolvedOptions().timeZone+'). Holidays not included. White line = now.</span></div>'}
+const fmtDur=(ms)=>{const m=Math.round(ms/6e4);return m>=1440?Math.floor(m/1440)+'d '+Math.floor(m%1440/60)+'h':m>=60?Math.floor(m/60)+'h '+(m%60)+'m':m+'m'};
+function renderEvents(){const ev=D.events||[],n=Date.now()/1000,b=$('evb'),tm=(t)=>new Date(t*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),dy=(t)=>new Date(t*1000).toLocaleDateString([],{weekday:'short'}),bad=D.errors&&D.errors.events;
+ const rec=ev.find(e=>e.time<=n&&n-e.time<900),soon=ev.find(e=>e.time>n&&e.time-n<1800);
+ if(rec){b.className='r';b.textContent='JUST RELEASED ('+Math.round((n-rec.time)/60)+' min ago): '+rec.title+' (US). Prices can jump or reverse suddenly, so model calls are less reliable right now.'}
+ else if(soon){b.className='w';b.textContent='HIGH-IMPACT EVENT IN '+Math.max(1,Math.round((soon.time-n)/60))+' MIN: '+soon.title+' (US). Expect sudden jumps. Model calls are less reliable around news.'}
+ else b.className='';
+ const up=ev.filter(e=>e.time>n).slice(0,3);
+ $('evnote').innerHTML='<span>US HIGH-IMPACT EVENTS · '+(bad&&!ev.length?'calendar unavailable right now':'this week')+'</span>'+(up.length?up.map(e=>'<div>'+dy(e.time)+' '+tm(e.time)+' · '+e.title+' <span>in '+fmtDur((e.time-n)*1000)+'</span></div>').join(''):'<div><span>'+(bad&&!ev.length?'Could not load the calendar.':'None left this week.')+'</span></div>')}
 let H={c15:[],c1:[],c5:[]},lastFull=0;
 let SRC='k';$('src').onclick=(e)=>{if(!e.target.dataset.s||!D)return;SRC=e.target.dataset.s;[...$('src').children].forEach(b=>b.classList.toggle('on',b===e.target));lean()};
 function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let up=null;if(SRC=='k'&&k)up=(k.yesBid+k.yesAsk)/2;else if(SRC=='p'&&p)up=p.up;
@@ -102,13 +116,14 @@ function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let 
  $('lu').textContent='UP '+f(u,1)+'%';$('ld').textContent='DOWN '+f(100-u,1)+'%';$('lb').style.width=u+'%';
  $('lnote').textContent=(L=='TOSS-UP'?'No strong lean. ':g&&g.side!='WAIT'?((g.side=='LONG')==(L=='UP')?'Our model agrees with the market. ':'Our model disagrees with the market. '):'')+'Odds show what traders are paying, not a guarantee.'}
 async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=await (await fetch('/api/state'+(full?'?full=1':''))).json();if(full){lastFull=Date.now();H={c15:j.c15,c1:j.c1,c5:j.c5}}else for(const k of['c15','c1','c5'])for(const c of j[k]){const a=H[k],l=a[a.length-1];if(l&&l.time===c.time)a[a.length-1]=c;else if(!l||c.time>l.time)a.push(c)}j.c15=H.c15;j.c1=H.c1;j.c5=H.c5;D=j}catch(e){$('px').textContent='server unreachable';return}
- draw(false);track();lean();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
+ draw(false);track();lean();renderEvents();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
  const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('<br>');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
  $('px').textContent='BTC $'+f(s.price)+' (multi-exchange)';const T=D.kalshi&&D.kalshi.strike;$('open').textContent=T?'$'+f(T):'n/a';const d=T?s.price-T:null;$('vs').innerHTML=d==null?'-':'<span class="'+(d>=0?'up':'dn')+'">'+(d>=0?'+':'')+f(d)+(d>=0?' (UP side)':' (DOWN side)')+'</span>';
  const a=s.action,dr=s.dir=='LONG'?'UP':'DOWN';$('side').textContent=a=='SELL'||a=='WAIT'?a:a+' '+dr;$('side').className='act '+({BUY:s.dir=='LONG'?'bu':'bd',SELL:'sl',HOLD:'hd'}[a]||'');$('sub').textContent=s.note;$('flip').textContent=f(s.flip*100,0)+'% · '+(s.flip<.25?'Low':s.flip<.5?'Moderate':'High');$('fbar').style.width=(s.flip*100)+'%';
  const ch=s.chart||{},ar=(v)=>v==null?'-':v>0?'UP':v<0?'DOWN':'FLAT',cl=(v)=>v>0?'up':v<0?'dn':'';$('c1t').textContent=ar(ch.t1);$('c1t').className=cl(ch.t1);$('c15t').textContent=ar(ch.t15);$('c15t').className=cl(ch.t15);$('crsi').textContent=ch.rsi==null?'-':f(ch.rsi,0);$('cscore').textContent=s.side=='WAIT'?'-':ch.score+' of 3';
- const px=D.px||{};$('cpx').textContent='Price = median of '+Object.keys(px).length+' exchanges: '+Object.entries(px).map(([k,v])=>k+' $'+f(v.price,0)).join(' · ');$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
+ const px=D.px||{};$('cpx').textContent='Price = median of '+Object.keys(px).length+' exchanges: '+Object.entries(px).map(([k,v])=>k+' $'+f(v.price,0)).join(' · ');
+ const ratio=s.er;if(ratio==null){$('chop').textContent='-';$('chop').style.color='';$('er').textContent='-';$('erb').style.width='0';$('chopn').textContent='Needs about 15 minutes of data.'}else{const q=ratio>=.35?['TRENDING','var(--up)','Price is moving mostly one way, so calls tend to hold up better.']:ratio>=.15?['MIXED','var(--amb)','Some direction with some back and forth.']:['CHOPPY','var(--dn)','Price is zig-zagging and may cross the target repeatedly, so calls are less reliable.'];$('chop').textContent=q[0];$('chop').style.color=q[1];$('er').textContent=f(ratio*100,0)+'%';$('erb').style.width=Math.min(ratio/.6,1)*100+'%';$('erb').style.background=q[1];$('chopn').textContent=q[2]}$('conf').textContent=s.conf+'%';$('confbar').style.width=s.conf+'%';
  $('pup').textContent=f(s.pUp*100,1)+'%';$('mk').textContent=s.mktUp==null?'-':f(s.mktUp*100,1)+'%';$('edge').textContent=s.edge==null?'-':(s.edge>0?'+':'')+f(s.edge*100,1)+' pts';
  $('why').textContent=s.left<45?'Under 45s left: no new calls.':s.conf<20?'Low confidence: the model sees no clear edge.':'Based on distance from open vs. volatility, trade flow, book imbalance and momentum.';
  const bu=s.buyUsd||0,su=s.sellUsd||0,fl=(bu+su)?bu/(bu+su)*100:50;$('bu').textContent='Buyers '+$$(bu);$('su').textContent='Sellers '+$$(su);$('flb').style.width=fl+'%';$('btc').textContent=f(s.buyVol,2)+' BTC bought / '+f(s.sellVol,2)+' BTC sold';
