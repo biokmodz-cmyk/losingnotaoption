@@ -1,23 +1,40 @@
-// losingnotaoption backend: zero dependencies, needs Node 18+. Run: node server.js
-const http = require('http'), fs = require('fs'), path = require('path');
+// losingnotaoption backend: zero dependencies, needs Node 22+. Run: node server.js
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
 const PORT = process.env.PORT || 3000, CB = 'https://api.exchange.coinbase.com/products/BTC-USD';
-const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' } }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
+const j = async (u) => { const r = await fetch(u, { headers: { 'User-Agent': 'losingnotaoption' }, signal: AbortSignal.timeout(5000) }); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); };
 const S = { events: [], px: {}, samples: [], comp: null, trades: [], seen: new Set(), c1: [], c5: [], book: null, kalshi: null, poly: null, signal: null, zones: {}, log: [], marks: [], lastSide: 'WAIT', errors: {}, updated: 0 };
 const E0 = { supply: [], demand: [] }, WIN = 900, now = () => Date.now() / 1000;
 const cdf = (z) => { const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
 const mapC = (a) => a.map(([t, l, h, o, c, v]) => ({ time: t, low: l, high: h, open: o, close: c, volume: v })).reverse();
 
-async function pollTrades() { // real trades -> 15s candles
+// ---- live trades: Coinbase WebSocket (public "matches" channel); REST polling only as a backup ----
+let wsBeat = 0, wsBackoff = 1000;
+function addTrade(t) { if (S.seen.has(t.id)) return; S.seen.add(t.id); S.trades.push(t); }
+function onWsMessage(raw) {
+  const m = JSON.parse(raw);
+  if (m.type === 'match' || m.type === 'last_match') { addTrade({ id: m.trade_id, time: Date.parse(m.time) / 1000, price: +m.price, size: +m.size, takerBuy: m.side === 'sell' }); wsBeat = now(); S.errors.ws = null; } // Coinbase 'side' = maker side
+  else if (m.type === 'heartbeat') { wsBeat = now(); S.errors.ws = null; }
+  else if (m.type === 'error') S.errors.ws = m.reason || m.message || 'websocket error';
+}
+function connectTrades() {
+  let ws;
+  try { ws = new WebSocket('wss://ws-feed.exchange.coinbase.com'); } catch (e) { S.errors.ws = e.message; return setTimeout(connectTrades, 5000); }
+  ws.onopen = () => { wsBackoff = 1000; ws.send(JSON.stringify({ type: 'subscribe', product_ids: ['BTC-USD'], channels: ['matches', 'heartbeat'] })); };
+  ws.onmessage = (ev) => { try { onWsMessage(ev.data); } catch {} };
+  ws.onerror = () => { S.errors.ws = 'live feed error, using backup polling'; };
+  ws.onclose = () => { setTimeout(connectTrades, wsBackoff); wsBackoff = Math.min(wsBackoff * 2, 30000); };
+}
+async function pollTrades() { // backup path: only runs while the WebSocket is silent
+  if (now() - wsBeat < 10) return;
   try {
-    for (const t of (await j(CB + '/trades?limit=100')).reverse()) {
-      if (S.seen.has(t.trade_id)) continue; S.seen.add(t.trade_id);
-      S.trades.push({ id: t.trade_id, time: Date.parse(t.time) / 1000, price: +t.price, size: +t.size, takerBuy: t.side === 'sell' }); // Coinbase 'side' = maker side
-    }
-    const cut = now() - 3600; S.trades = S.trades.filter((t) => t.time > cut);
-    if (S.seen.size > 20000) S.seen = new Set(S.trades.map((t) => t.id));
+    for (const t of (await j(CB + '/trades?limit=100')).reverse()) addTrade({ id: t.trade_id, time: Date.parse(t.time) / 1000, price: +t.price, size: +t.size, takerBuy: t.side === 'sell' });
     S.errors.trades = null;
   } catch (e) { S.errors.trades = e.message; }
 }
+setInterval(() => { const cut = now() - 3600; S.trades = S.trades.filter((t) => t.time > cut); if (S.seen.size > 40000) S.seen = new Set(S.trades.map((t) => t.id)); }, 10000);
 function candles15s() {
   const m = new Map();
   for (const t of S.trades) { const k = Math.floor(t.time / 15) * 15, c = m.get(k);
@@ -145,8 +162,38 @@ function computeSignal() { // runs every second
 const guard = (fn) => { let b = false; return async () => { if (b) return; b = true; try { await fn(); } finally { b = false; } }; };
 setInterval(guard(pollEvents), 30 * 60 * 1000); pollEvents(); setInterval(guard(pollTickers), 1000); setInterval(guard(pollTrades), 1000); setInterval(guard(pollSlow), 2000); setInterval(computeSignal, 1000);
 pollTickers(); pollTrades().then(pollSlow).then(computeSignal);
+function buildState(full) {
+  const cut = (a) => (full ? a : a.slice(-3)), A15 = chartCandles(15), A1 = chartCandles(60), A5 = chartCandles(300);
+  return { now: now(), c15: cut(A15), c1: cut(A1), c5: cut(A5), px: S.px, events: S.events, zones: { c15: findZones(A15, 2), c1: findZones(A1, 3), c5: findZones(A5, 3) }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors };
+}
+const HEAD = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+function send(q, r, type, body) { // gzip when the browser accepts it
+  const buf = Buffer.from(body), gz = buf.length > 1024 && /\bgzip\b/.test(q.headers['accept-encoding'] || '');
+  r.writeHead(200, { ...HEAD, 'Content-Type': type, 'Cache-Control': 'no-cache', ...(gz ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}) });
+  r.end(gz ? zlib.gzipSync(buf) : buf);
+}
+const clients = new Set(); // live browser connections (Server-Sent Events): the server pushes, the browser never polls
+setInterval(() => {
+  if (!clients.size) return;
+  const t = now(), light = JSON.stringify({ full: false, d: buildState(false) });
+  let full = null;
+  for (const c of clients) {
+    let msg = light;
+    if (t - c.fullAt >= 30) { full = full || JSON.stringify({ full: true, d: buildState(true) }); msg = full; c.fullAt = t; }
+    try { c.res.write('data: ' + msg + '\n\n'); } catch { clients.delete(c); }
+  }
+}, 1000);
 http.createServer((q, r) => {
-  if (q.url.startsWith('/api/state')) { const full = q.url.includes('full=1'), cut = (a) => (full ? a : a.slice(-3)), A15 = chartCandles(15), A1 = chartCandles(60), A5 = chartCandles(300); r.writeHead(200, { 'Content-Type': 'application/json' });
-    return r.end(JSON.stringify({ now: now(), c15: cut(A15), c1: cut(A1), c5: cut(A5), px: S.px, events: S.events, zones: { c15: findZones(A15, 2), c1: findZones(A1, 3), c5: findZones(A5, 3) }, kalshi: S.kalshi, poly: S.poly, signal: S.signal, marks: S.marks, log: S.log, errors: S.errors })); }
-  r.writeHead(200, { 'Content-Type': 'text/html' }); r.end(fs.readFileSync(path.join(__dirname, 'index.html')));
+  const u = new URL(q.url, 'http://x');
+  if (u.pathname === '/api/stream') {
+    r.writeHead(200, { ...HEAD, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    r.write('retry: 2000\n\ndata: ' + JSON.stringify({ full: true, d: buildState(true) }) + '\n\n');
+    const c = { res: r, fullAt: now() }; clients.add(c); q.on('close', () => clients.delete(c)); return;
+  }
+  if (u.pathname === '/api/state') return send(q, r, 'application/json', JSON.stringify(buildState(u.searchParams.get('full') === '1')));
+  if (u.pathname === '/healthz') return send(q, r, 'text/plain', 'ok');
+  if (u.pathname !== '/' && u.pathname !== '/index.html') { r.writeHead(404, HEAD); return r.end('Not found'); }
+  send(q, r, 'text/html; charset=utf-8', fs.readFileSync(path.join(import.meta.dirname, 'index.html')));
 }).listen(PORT, () => console.log('losingnotaoption running on port ' + PORT));
+process.on('SIGTERM', () => process.exit(0));
+connectTrades();

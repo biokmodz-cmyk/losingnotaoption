@@ -1,10 +1,12 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><meta name="theme-color" content="#0a0d12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0d12'/%3E%3Cpath d='M6 22l7-8 5 4 8-10' stroke='%232ebd85' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>losingnotaoption</title>
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#0a0d12;--card:#10141b;--line:#1e2430;--tx:#c9d1de;--mut:#6b7689;--up:#2ebd85;--dn:#f6465d;--amb:#e0a526;--acc:#5b8def}
+:root{color-scheme:dark;scrollbar-width:thin;scrollbar-color:#1e2430 transparent;--bg:#0a0d12;--card:#10141b;--line:#1e2430;--tx:#c9d1de;--mut:#6b7689;--up:#2ebd85;--dn:#f6465d;--amb:#e0a526;--acc:#5b8def}
 *{box-sizing:border-box}html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.4 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 header{flex:none;display:flex;justify-content:space-between;align-items:center;height:40px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--card)}
 h1{font-size:13px;margin:0;font-weight:600;letter-spacing:.16em;text-transform:uppercase}h1 span{color:var(--mut);font-weight:400}
 #px{font:600 14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -33,7 +35,7 @@ table{width:100%;border-collapse:collapse;font-size:11px;font-variant-numeric:ta
 .hrs{display:flex;justify-content:space-between;margin:2px 0 0 84px;font-size:10px;color:var(--mut)}
 .note{padding:6px 9px;background:#0c1016;border:1px solid var(--line);border-left:3px solid var(--mut);border-radius:3px;font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.note span{color:var(--mut)}.note div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mc .card:last-child{flex:1}
 footer{flex:none;display:flex;justify-content:space-between;gap:12px;align-items:center;height:22px;padding:0 16px;border-top:1px solid var(--line);font-size:10.5px;color:var(--mut)}
-#errs{display:none;color:var(--amb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#errs{display:none;flex:1;min-width:0;color:var(--amb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:1100px){body{height:auto;overflow:auto;display:block}main{display:block}.lc,.mc,.rc{margin-bottom:8px;overflow:visible}.chartc{display:block}#chart,#tvw{height:380px}#sess{display:block}.mc,.rc{display:block}.card{margin-bottom:8px}}
 </style></head><body>
 <header><h1>losing<span>not</span>aoption</h1><div id="px">connecting…</div></header>
@@ -74,11 +76,13 @@ footer{flex:none;display:flex;justify-content:space-between;gap:12px;align-items
   <div id="log" class="mut">No calls yet.</div></div>
 </section>
 </main>
-<footer><span id="errs"></span><span style="margin-left:auto">Model estimates, not financial advice.</span></footer>
+<footer><span id="errs"></span><span style="margin-left:auto;white-space:nowrap;flex:none">Model estimates, not financial advice.</span></footer>
 <script>
 let tf='c1',TGT=null,lines=[],$=(i)=>document.getElementById(i),D=null,f=(n,d=2)=>n==null?'-':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const chart=LightweightCharts.createChart($('chart'),{layout:{background:{color:'#10141b'},textColor:'#6b7689'},grid:{vertLines:{color:'#1a2029'},horzLines:{color:'#1a2029'}},timeScale:{timeVisible:true,secondsVisible:true},rightPriceScale:{borderColor:'#1e2430'}});
-const cs=chart.addCandlestickSeries({upColor:'#2ebd85',downColor:'#f6465d',borderVisible:false,wickUpColor:'#2ebd85',wickDownColor:'#f6465d'});
+const cso={upColor:'#2ebd85',downColor:'#f6465d',borderVisible:false,wickUpColor:'#2ebd85',wickDownColor:'#f6465d'};
+const cs=LightweightCharts.CandlestickSeries?chart.addSeries(LightweightCharts.CandlestickSeries,cso):chart.addCandlestickSeries(cso);
+let MK=null;const setMk=(m)=>{if(LightweightCharts.createSeriesMarkers){MK=MK||LightweightCharts.createSeriesMarkers(cs,[]);MK.setMarkers(m)}else cs.setMarkers(m)};
 cs.applyOptions({autoscaleInfoProvider:o=>{const r=o();if(r&&TGT){r.priceRange.minValue=Math.min(r.priceRange.minValue,TGT);r.priceRange.maxValue=Math.max(r.priceRange.maxValue,TGT)}return r}});
 new ResizeObserver(()=>{const c=$('chart');if(c.clientWidth)chart.applyOptions({width:c.clientWidth,height:c.clientHeight})}).observe($('chart'));
 $('tabs').onclick=(e)=>{if(!e.target.dataset.t)return;tf=e.target.dataset.t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b===e.target));const tv=tf=='tv';$('chart').style.display=tv?'none':'block';$('tvw').style.display=tv?'block':'none';if(tv)initTV();else draw(true)};
@@ -86,7 +90,7 @@ function draw(fit){if(!D||tf=='tv')return;const d=D[tf]||[];cs.setData(d.map(({t
  lines.forEach(l=>cs.removePriceLine(l));lines=[];const L=(p,c,t)=>lines.push(cs.createPriceLine({price:p,color:c,lineStyle:2,lineWidth:1,title:t}));
  const Z=D.zones[tf]||{},SZ=(Z.supply||[])[0],DZ=(Z.demand||[])[0];if(SZ)L(SZ.bottom,'#f6465d','SUPPLY');if(DZ)L(DZ.top,'#2ebd85','DEMAND');
  TGT=D.kalshi&&D.kalshi.strike?D.kalshi.strike:null;if(TGT)lines.push(cs.createPriceLine({price:TGT,color:'#f5c542',lineStyle:0,lineWidth:2,title:'KALSHI TARGET $'+f(TGT)}));const sec={c15:15,c1:60,c5:300}[tf],first=d.length?d[0].time:0,m={};(D.marks||[]).forEach(x=>{const k=Math.floor(x.time/sec)*sec;if(k>=first)m[k]=x});
- cs.setMarkers(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.dir=='LONG';return x.kind=='SELL'?{time:k,position:'aboveBar',color:'#e0a526',shape:'circle',text:'SELL'}:{time:k,position:l?'belowBar':'aboveBar',color:l?'#2ebd85':'#f6465d',shape:l?'arrowUp':'arrowDown',text:(x.grade||'B')+' '+(l?'LONG':'SHORT')+' '+x.conf+'%'}}));if(fit)chart.timeScale().fitContent()}
+ setMk(Object.keys(m).map(Number).sort((a,b)=>a-b).map(k=>{const x=m[k],l=x.dir=='LONG';return x.kind=='SELL'?{time:k,position:'aboveBar',color:'#e0a526',shape:'circle',text:'SELL'}:{time:k,position:l?'belowBar':'aboveBar',color:l?'#2ebd85':'#f6465d',shape:l?'arrowUp':'arrowDown',text:(x.grade||'B')+' '+(l?'LONG':'SHORT')+' '+x.conf+'%'}}));if(fit)chart.timeScale().fitContent()}
 const KEY='lnao_record';let R={};try{R=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){}
 const KEY2='lnao_overrides';let OV={},LOGH='';try{OV=JSON.parse(localStorage.getItem(KEY2)||'{}')}catch(e){}
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -128,7 +132,12 @@ function lean(){const k=D.kalshi,p=D.poly,nm=SRC=='k'?'Kalshi':'Polymarket';let 
  const u=up*100,L=u>=55?'UP':u<=45?'DOWN':'TOSS-UP',g=D.signal;$('lean').textContent=L=='TOSS-UP'?'TOSS-UP':'LEANS '+L;$('lean').className='big '+(L=='UP'?'up':L=='DOWN'?'dn':'mut');
  $('lu').textContent='UP '+f(u,1)+'%';$('ld').textContent='DOWN '+f(100-u,1)+'%';$('lb').style.width=u+'%';
  $('lnote').textContent=(L=='TOSS-UP'?'No strong lean. ':g&&g.side!='WAIT'?((g.side=='LONG')==(L=='UP')?'Our model agrees with the market. ':'Our model disagrees with the market. '):'')}
-async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=await (await fetch('/api/state'+(full?'?full=1':''))).json();if(full){lastFull=Date.now();H={c15:j.c15,c1:j.c1,c5:j.c5}}else for(const k of['c15','c1','c5'])for(const c of j[k]){const a=H[k],l=a[a.length-1];if(l&&l.time===c.time)a[a.length-1]=c;else if(!l||c.time>l.time)a.push(c)}j.c15=H.c15;j.c1=H.c1;j.c5=H.c5;D=j}catch(e){$('px').textContent='server unreachable';return}
+function ingest(j,full){if(full){H={c15:j.c15,c1:j.c1,c5:j.c5}}else for(const k of['c15','c1','c5'])for(const c of j[k]){const a=H[k],l=a[a.length-1];if(l&&l.time===c.time)a[a.length-1]=c;else if(!l||c.time>l.time)a.push(c)}j.c15=H.c15;j.c1=H.c1;j.c5=H.c5;D=j}
+let first=false;const fit=()=>{if(!first&&D&&D.c1&&D.c1.length){first=true;draw(true)}};
+async function poll(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=await (await fetch('/api/state'+(full?'?full=1':''))).json();if(full)lastFull=Date.now();ingest(j,full)}catch(e){$('px').textContent='server unreachable';return}render();fit()}
+let pollT=null;const startPoll=()=>{if(!pollT){poll();pollT=setInterval(poll,1000)}},stopPoll=()=>{if(pollT){clearInterval(pollT);pollT=null}};
+function connect(){if(!window.EventSource){startPoll();return}const es=new EventSource('/api/stream');es.onmessage=(e)=>{stopPoll();try{const m=JSON.parse(e.data);ingest(m.d,m.full);render();fit()}catch(x){console.error(x)}};es.onerror=()=>{$('px').textContent='reconnecting…';startPoll()}}
+function render(){
  draw(false);track();lean();renderEvents();const s=D.signal,n=Date.now()/1000,left=900-(n%900);$('cd').textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');$('prog').style.width=(100-left/9)+'%';
  const er=Object.entries(D.errors).filter(([,v])=>v).map(([k,v])=>'Data feed issue ('+k+'): '+v);$('errs').innerHTML=er.join('  ·  ');$('errs').style.display=er.length?'block':'none';
  if(!s){$('why').textContent='Waiting for enough live data…';return}
@@ -143,5 +152,5 @@ async function tick(){try{const full=Date.now()-lastFull>30000||!H.c1.length,j=a
  const bd=s.bidUsd||0,ad=s.askUsd||0,ob=(bd+ad)?bd/(bd+ad)*100:50;$('bd').textContent='Bids '+$$(bd);$('ad').textContent='Asks '+$$(ad);$('obb').style.width=ob+'%';
  const k=D.kalshi,p=D.poly;$('k').textContent=k?f(k.yesBid*100,0)+'¢ / '+f(k.yesAsk*100,0)+'¢':'n/a';$('p').textContent=p?f(p.up*100,1)+'¢ / '+f(p.down*100,1)+'¢':'n/a';
 }
-renderSessions();setInterval(renderSessions,30000);tick().then(()=>draw(true));setInterval(tick,1000);
+renderSessions();setInterval(renderSessions,30000);connect();
 </script></body></html>
